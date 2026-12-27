@@ -1,0 +1,35 @@
+// 塵土：滑壘、撲壘揚起的紅土，劃過標線時帶起白粉；雨天變成泥水。也用在落地、止滑粉等小揚塵
+import * as THREE from '../vendor/three.module.min.js';
+import { rgb } from './build.js';
+import { clamp, lerp } from '../util.js';
+
+const RED = ['#C97B50', '#D9976C', '#BA6840', '#E3AE86'], CHALK = ['#FFFFFF', '#F3F0EA', '#E6E1D8'], MUD = ['#6E3D28', '#7F4A31', '#5C3322'], GRASS = ['#6FA04E', '#8DB267', '#A98C5C'], WATER = ['#DCE8F2', '#C4D6E4'];
+// 有沒有踩在白線上：一、三壘邊線與打擊區
+export const onChalk = (x, z) => { const r = Math.hypot(x, z); if (z < 0.4 && r > 1.2 && Math.abs(Math.abs(x) + z) * 0.7071 < 0.42) return true; const q = Math.abs(Math.abs(x) - 0.98), w = Math.abs(z + 0.05); return Math.abs(Math.max(q - 0.61, w - 0.92)) < 0.3; };
+export class Dust {
+  constructor(scene, q, field) {
+    const N = (this.N = [130, 280, 420][q] ?? 280); this.f = field; this.k = 0; this.P = Array.from({ length: N }, () => ({ t: 9, l: 1 })); const g = (this.g = new THREE.InstancedBufferGeometry()); g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]); const at = (n, k) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(N * k), k); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(n, a); return a; }; this.a = at('iP', 4); this.c = at('iC', 4); this.r = at('iR', 2); g.instanceCount = 0; this.li = { value: 1 };
+    this.m = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, fog: false, uniforms: { li: this.li }, vertexShader: 'attribute vec4 iP,iC; attribute vec2 iR; varying vec2 v; varying vec4 c; varying float s; void main(){ v=position.xy; c=iC; s=iR.y; float a=iR.x; vec2 p=mat2(cos(a),sin(a),-sin(a),cos(a))*position.xy*iP.w; vec4 mv=viewMatrix*vec4(iP.xyz,1.); mv.xy+=p; gl_Position=projectionMatrix*mv; }',
+      fragmentShader: 'varying vec2 v; varying vec4 c; varying float s; uniform float li; float h(vec2 p){return fract(sin(dot(p,vec2(41.3,289.1)))*45758.5);} float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);} void main(){ float r=length(v), a; if(s<0.){ a=1.-smoothstep(.62,.95,r); } else { float q=n(v*2.1+s*37.)*.6+n(v*4.7+s*11.)*.4; a=smoothstep(1.,.2,r+(q-.5)*.7)*(.7+q*.6); } if(a<.01) discard; gl_FragColor=vec4(c.rgb*li*(1.+.16*(v.y)),a*c.a);\n#include <colorspace_fragment>\n}' })); this.m.frustumCulled = false; this.m.renderOrder = 6; scene.add(this.m);
+  }
+  // s0→s1 大小、l 壽命、o 不透明度、g 重力、hard 顆粒
+  add(x, y, z, vx, vy, vz, c, s0, s1, l, o, g = 0.5, hard = false) { const p = this.P[(this.k = (this.k + 1) % this.N)]; p.x = x; p.y = y; p.z = z; p.vx = vx; p.vy = vy; p.vz = vz; p.c = rgb(c); p.s0 = s0; p.s1 = s1; p.l = l; p.o = o; p.g = g; p.t = 0; p.a = Math.random() * 6.28; p.w = (Math.random() - 0.5) * 1.6; p.h = hard ? -1 : Math.random(); }
+  // 沿著滑行一路揚塵。sp 目前速度、wet 濕滑程度、head 撲壘
+  slide(x, z, vx, vz, dt, wet = 0, head = false) {
+    const sp = Math.hypot(vx, vz); if (sp < 0.8) return; const mud = clamp((wet - 0.3) / 0.35, 0, 1), dirt = this.f.isDirt(x, z), ux = vx / sp, uz = vz / sp; this.em = (this.em || 0) + dt * lerp(26, 96, clamp(sp / 6, 0, 1)) * (this.N < 200 ? 0.6 : 1); while (this.em > 1) {
+      this.em--; const back = Math.random() * 0.9, sd = (Math.random() - 0.5) * (head ? 1.1 : 0.8), px = x - ux * back - uz * sd, pz = z - uz * back + ux * sd, k = Math.random(), C = !dirt ? GRASS : mud > 0.5 ? MUD : RED, col = C[(k * C.length) | 0], f = clamp(sp / 5, 0.45, 1);
+      if (Math.random() > mud * 0.75) this.add(px, 0.06 + Math.random() * 0.1, pz, vx * 0.24 + (Math.random() - 0.5) * 1.3 - uz * sd * 1.6, (0.55 + Math.random() * 1.15) * f, vz * 0.24 + (Math.random() - 0.5) * 1.3 + ux * sd * 1.6, col, 0.16, lerp(0.55, 1.15, Math.random()) * f, 0.7 + Math.random() * 0.85, dirt ? 0.78 : 0.32, 0.7);
+      if (dirt && Math.random() < 0.42 + mud * 0.3) this.add(px, 0.08, pz, vx * (0.35 + Math.random() * 0.4) + (Math.random() - 0.5) * 2.4, 1.3 + Math.random() * 2.2, vz * (0.35 + Math.random() * 0.4) + (Math.random() - 0.5) * 2.4, col, 0.03 + Math.random() * 0.035, 0.022, 0.55, 1, 9.8, true);
+      if (mud > 0.3 && Math.random() < mud * 0.7) this.add(px, 0.08, pz, vx * 0.4 + (Math.random() - 0.5) * 3, 1.2 + Math.random() * 1.8, vz * 0.4 + (Math.random() - 0.5) * 3, WATER[(k * 2) | 0], 0.03, 0.02, 0.45, 0.75, 9.8, true);
+      if (onChalk(px, pz) && Math.random() < 0.8 - mud * 0.6) { const c = CHALK[(k * 3) | 0]; this.add(px, 0.06, pz, vx * 0.2 + (Math.random() - 0.5) * 1.1, 0.7 + Math.random() * 1.1, vz * 0.2 + (Math.random() - 0.5) * 1.1, c, 0.13, 0.5 + Math.random() * 0.5, 0.7 + Math.random() * 0.7, 0.85, 0.7); if (Math.random() < 0.5) this.add(px, 0.08, pz, vx * 0.4 + (Math.random() - 0.5) * 2, 1.2 + Math.random() * 1.6, vz * 0.4 + (Math.random() - 0.5) * 2, c, 0.022, 0.016, 0.5, 1, 9.8, true); }
+    }
+  }
+  // 一團揚塵：起滑、碰壘停住、野手撲球落地
+  burst(x, z, ux, uz, n, wet = 0, big = 1) { const dirt = this.f.isDirt(x, z), mud = wet > 0.5, C = !dirt ? GRASS : mud ? MUD : RED; for (let i = 0; i < n; i++) { const a = Math.random() * 6.283, s = 0.7 + Math.random() * 1.5, c = onChalk(x + Math.sin(a) * 0.35, z + Math.cos(a) * 0.35) && Math.random() < 0.45 ? CHALK : C; this.add(x + Math.sin(a) * 0.25, 0.08, z + Math.cos(a) * 0.25, ux * 1.5 + Math.sin(a) * s, 0.5 + Math.random() * (mud ? 0.6 : 1.3), uz * 1.5 + Math.cos(a) * s, c[(Math.random() * c.length) | 0], 0.18, (0.55 + Math.random() * 0.65) * big, 0.8 + Math.random() * 0.9, dirt ? 0.76 : 0.32, 0.65); if (dirt && i % 2) this.add(x, 0.1, z, ux * 2.4 + Math.sin(a) * s * 1.8, 1.6 + Math.random() * 1.8, uz * 2.4 + Math.cos(a) * s * 1.8, C[i % C.length], 0.035, 0.022, 0.6, 1, 9.8, true); } }
+  puff(x, y, z, n, c, k = 1) { for (let i = 0; i < n; i++) this.add(x + (Math.random() - 0.5) * 0.4 * k, y, z + (Math.random() - 0.5) * 0.4 * k, (Math.random() - 0.5) * 1.7 * k, (0.45 + Math.random() * 0.8) * (0.5 + 0.5 * k), (Math.random() - 0.5) * 1.7 * k, c, 0.1 * k, (0.26 + Math.random() * 0.26) * k, 0.55 + Math.random() * 0.4, 0.5, 0.5); }
+  update(dt, wind = [0, 0]) {
+    let n = 0; const A = this.a.array, C = this.c.array, R = this.r.array; for (const p of this.P) { if (p.t >= p.l) continue; p.t += dt; const h = p.h < 0, k = Math.min(1, p.t / p.l), dr = Math.exp(-dt * (h ? 0.4 : 2.6)); p.vx = p.vx * dr + (h ? 0 : wind[0] * 0.5 * (1 - dr)); p.vz = p.vz * dr + (h ? 0 : wind[1] * 0.5 * (1 - dr)); p.vy = p.vy * (h ? 1 : dr) - p.g * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; if (p.y < 0.03) { p.y = 0.03; p.vy *= h ? -0.25 : 0; p.vx *= 0.5; p.vz *= 0.5; } const s = lerp(p.s0, p.s1, h ? k : 1 - (1 - k) ** 2.2); A[n * 4] = p.x; A[n * 4 + 1] = p.y + (h ? 0 : s * 0.45); A[n * 4 + 2] = p.z; A[n * 4 + 3] = s; C[n * 4] = p.c[0]; C[n * 4 + 1] = p.c[1]; C[n * 4 + 2] = p.c[2]; C[n * 4 + 3] = p.o * (h ? 1 - k * k : Math.min(1, k * 9) * (1 - k) ** 1.25); R[n * 2] = p.a + p.w * p.t; R[n * 2 + 1] = p.h; n++; }
+    this.g.instanceCount = n; this.m.visible = n > 0; if (n) this.a.needsUpdate = this.c.needsUpdate = this.r.needsUpdate = true;
+  }
+  clear() { for (const p of this.P) p.t = 9; }
+}

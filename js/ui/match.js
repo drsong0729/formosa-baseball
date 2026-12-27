@@ -2,6 +2,7 @@
 import { MatchCore } from '../match/core.js';
 import { Match3D } from '../view/match3d.js';
 import { preGame, postGame, brawl } from '../view/cine.js';
+import { rainDelay } from '../view/tarp.js';
 import { Hud } from './hud.js';
 import { Controls } from './controls.js';
 import { device } from './device.js';
@@ -12,7 +13,7 @@ import { TEAMS, POS_N, PITCHES } from '../data.js';
 import { modal, toast, confirmBox } from './kit.js';
 import { esc, nm, ov, logo, cvl, cnNum, CODE, isP, eraS, avg, baseN } from './fmt.js';
 
-const NULLA = { load: async () => {}, beat: () => null, update() {}, ev() {}, scene() {}, sfx() {}, voice() {}, dispose() {}, duck() {} };
+const NULLA = { load: async () => {}, beat: () => null, update() {}, ev() {}, scene() {}, sfx() {}, voice() {}, dispose() {}, duck() {}, rain() {}, thunder() {} };
 const wpTip = (x) => (x < 4.5 ? '球就在捕手旁邊，硬跑很危險' : x < 8 ? '球滾開一小段，硬跑風險不小' : x < 12 ? '球滾遠了，可以拚拚看' : '球滾得很遠，快進壘！');
 const gsBat = (c) => c.gs.bat === c.ctl.side;
 export class Match {
@@ -21,13 +22,13 @@ export class Match {
     const { gs, get, ctl, opt } = this, core = (this.core = new MatchCore({ gs, get, rng: new RNG((Math.random() * 1e9) >>> 0), ctl, diff: opt.diff, assist: opt.assist, autoRun: opt.autoRun })); core.autoPen = opt.autoPen; core.noField = opt.autoField && ctl.mode === 'team';
     const v = (this.view = new Match3D({ canvas: this.canvas, core, get, time: this.time, q: opt.q, retired: this.retired, fill: this.fill, playoff: gs.playoff })); v.fcam = opt.fcam; this.au = this.audio?.match({ core, get, T: gs.sides.map((s) => s.team), playoff: gs.playoff, info: this.info }) || NULLA; let a = 0, b = 0; const pr = (t) => progress(a * 0.86 + b * 0.14, t);
     await Promise.all([v.load((p, t) => { a = p; pr(t); }), this.au.load((p) => { b = p; pr(); })]);
-    this.hud = new Hud(this.hudRoot, { core, view: v, get, me: ctl.pid, on: (k, d) => this.act(k, d) }); this.hud.root.hidden = false; this.ctrl = new Controls({ hud: this.hud, core, view: v, canvas: this.canvas, on: (k, d) => this.act(k, d) }); this.off = core.on((t, d) => { this.au.ev(t, d); this.ev(t, d); }); core.hook = (k) => this.hook(k);
+    this.hud = new Hud(this.hudRoot, { core, view: v, get, me: ctl.pid, on: (k, d) => this.act(k, d) }); this.hud.root.hidden = false; this.ctrl = new Controls({ hud: this.hud, core, view: v, canvas: this.canvas, on: (k, d) => this.act(k, d) }); this.off = core.on((t, d) => { this.au.ev(t, d); this.ev(t, d); }); core.hook = (k) => this.hook(k); v.onThunder = (s) => this.au.thunder?.(s);
     this.rs = () => v.resize(); addEventListener('resize', this.rs); this.vis = () => { if (document.hidden && !this.paused && this.on && !v.cine && this.core.state !== 'over') this.pause(); }; document.addEventListener('visibilitychange', this.vis); this.on = true; this.last = performance.now(); v.resize(); this.hud.layout(); requestAnimationFrame(this.tick); this.onReady?.();
     if (opt.intro !== 'off') { this.au.scene('pre'); await this.cine(preGame, { short: opt.intro === 'short' }); } if (!this.on) return; this.au.scene('play'); core.start(); this.checkSolo();
   }
   tick = (t) => {
     if (!this.on) return; requestAnimationFrame(this.tick); const dt = clamp((t - this.last) / 1000, 0, 0.1); this.last = t; if (this.paused) return; const c = this.core, v = this.view;
-    for (let i = this.tq.length - 1; i >= 0; i--) { const q = this.tq[i]; q.t -= dt; if (q.t <= 0) { this.tq.splice(i, 1); q.fn(); } } this.ctrl.update(dt); if (!v.cine && !this.hold && !v.replay) { c.speed = this.speed(); c.update(dt); } v.frame(dt, this.au.beat()); if (this.on) { this.modes(); this.hud.frame(dt); this.au.update(dt); }
+    for (let i = this.tq.length - 1; i >= 0; i--) { const q = this.tq[i]; q.t -= dt; if (q.t <= 0) { this.tq.splice(i, 1); q.fn(); } } this.ctrl.update(dt); if (!v.cine && !this.hold && !v.replay) { c.speed = this.speed(); c.update(dt); } v.frame(dt, this.au.beat()); if (this.on) { this.modes(); this.hud.frame(dt); this.au.update(dt); this.au.rain?.(v.rain?.mm || 0); }
   };
   after(t, fn) { this.tq.push({ t, fn }); } sleep(t) { return new Promise((r) => this.after(t, r)); }
   speed() { const c = this.core, m = this.hud.mode; return m === 'base' || m === 'bat' || m === 'pitch' || m === 'callp' || m === 'field' ? 1 : m === 'run' ? this.slow() : this.ws; }
@@ -64,6 +65,7 @@ export class Match {
     if (t === 'hr') { const n = d.runs === 4 ? '滿貫全壘打！' : '全壘打！'; this.after(Math.max(0.2, d.t - 0.25), () => h.call(n, 'big', 2.6, `${Math.round(d.dist)} 公尺　初速 ${Math.round(d.ev * 3.6)} km/h`)); if (this.rlv()) { this.after(d.t + 1.9, () => { c.wait = Math.max(c.wait, c.st + 5.2); this.replay('hr', { pid: d.pid, t: d.t }, true); }); } this.hrP = d.pid; }
     if (t === 'play') { const k = d.code; h.score(); if (/^[123]B$/.test(k) && !this.tch) h.call({ '1B': '安打！', '2B': '二壘安打！', '3B': '三壘安打！' }[k], 'k', 1.3, d.ev.runs ? `${d.ev.rbi} 分打點` : ''); if (d.ev.po >= 2) h.call(d.ev.po >= 3 ? '三殺！' : '雙殺！', 'red', 1.7, (this.po || []).join('、')); if (k === 'IBB') h.call('故意四壞', 'sm', 1.4); if (k === 'SF') h.call('高飛犧牲打', 'k', 1.3, '得分'); if (k === 'SH') h.call('犧牲短打成功', 'sm', 1.2); this.po = []; const outs = this.view.marks.filter((m) => m.k === 'out'), inf = { code: k, pid: d.pid }, big = !!this.hi || d.ev.runs > 0 || d.ev.po >= 2 || outs.some((o) => o.base === 4); if (/^[123]B$/.test(k) || (k === 'HR' && !this.hrP)) this.after(1.05, () => this.replay('hit', inf, big || k !== '1B')); else if (outs.length && /^(GO|FO|LO|PO|GDP|FC|SF|SH|E)$/.test(k)) this.after(1.05, () => this.replay('out', inf, big)); this.hi = 0; if (d.ev.runs) this.after(1.4, () => h.tick(`${TEAMS[T[0]].nick} ${gs.score[0]}：${gs.score[1]} ${TEAMS[T[1]].nick}`, bt, 2)); if (this.ctl.mode === 'team' && this.ctl.side === gs.fld) this.tiredHint(); }
     if (t === 'batter') this.po = [];
+    if (t === 'wx') this.after(0.9, () => { const s = d.l === '毛毛雨' ? (d.up ? '開始飄毛毛雨，投手和野手都會受影響' : '雨勢變小，剩下毛毛雨') : d.l === '' ? '雨停了，場地還有點濕' : d.l === '小雨' ? (d.up ? '雨變大了，控球和守備都更難' : '雨勢減弱成小雨') : d.l === '中雨' ? (d.up ? '雨越下越大，球很滑' : '雨勢稍微減弱') : ''; if (s && !this.sim) h.tick(s, -1, 3); });
     if (t === 'iff') h.tick('內野高飛必死球，打者出局，跑者可留在原壘', ft, 2.4); if (t === 'clockv') { h.call('投球逾時', 'red', 1.4, '判一壞球'); h.score(); } if (t === 'balk') { h.call('投手犯規', 'red', 1.6, '第三次牽制沒抓到，跑者各進一個壘'); h.score(); }
     if (t === 'slide' && d.user) { h.tick({ perf: d.k === 'head' ? '完美撲壘！' : '完美滑壘！', good: '滑壘時機不錯', early: '太早滑了，速度掉下來', late: '太晚滑，來不及閃' }[d.q], bt, 1.3); } if (t === 'slideNo') h.tick('靠近壘包再滑', bt, 0.9); if (t === 'tagmiss') h.call('閃過觸殺！', 'k', 1.2, d.slide ? '滑壘成功' : '');
     if (t === 'half' && gs.tb && gs.bases[1] && !gs.outs) h.tick(`延長賽突破僵局制：無人出局，${this.get(gs.bases[1].pid).name}站上二壘`, bt, 3.4);
@@ -87,7 +89,16 @@ export class Match {
     this.after(0.26, () => { this.hold = false; if (!this.on || v.cine) return; const sec = v.replayOf(kind, info, { shot: (q) => h.rpl(q.name, q.sp), hit: () => this.au.sfx?.('swing', 0.7), wipe: () => h.wipe(tm), done: () => { h.rpl(null); h.skip(false); const c = this.core; if (c.state === 'post' && !c.play?.path?.ev?.hr) c.wait = Math.min(c.wait, c.st + 0.55); if (this.hrP) { const p = this.get(this.hrP), b = this.gs.box[this.hrP].b; this.hrP = null; h.tick(`${p.name}　本季第 ${p.b.hr + b.hr} 轟`, p.team, 2.6); } } }); if (sec) h.skip(true, '略過重播'); });
   }
   // ── 半局之間與單人快轉 ────────────────────────
-  hook(kind) { if (this.ctl.mode === 'solo' && this.pace !== 'full') { this.ffRun(kind); return true; } if (kind === 'half' && this.opt.cut && !this.view.cine) { this.cutaway(() => this.core.nextHalf()); return true; } if (kind === 'half') this.bring(true); return false; }
+  hook(kind) { if (this.core.wx.stop(this.core.wmin()) && !this.rainOn) { this.rainStop().then((r) => { if (r === 'over' || !this.on) return; if (!this.hook1(kind)) kind === 'half' ? this.core.nextHalf() : this.core.nextBatter(); }); return true; } return this.hook1(kind); }
+  // 雨太大：暫停、蓋帆布、等雨。等到雨小就繼續；等不到，滿五局裁定比賽、沒滿就保留到改天續打
+  async rainStop() {
+    const c = this.core, gs = c.gs, w = c.wx, h = this.hud, v = this.view, t = c.wmin(), W = w.wait(t), off = gs.official() && !gs.playoff, end = W.ok ? 'resume' : off ? 'call' : 'susp', nk = [0, 1].map((i) => TEAMS[h.T[i]].nick), at = gs.outs >= 3 ? `${gs.half ? gs.inn + 1 : gs.inn}局${gs.half ? '上' : '下'}` : `${gs.inn}局${gs.half ? '下' : '上'} ${gs.outs} 出局`; this.rainOn = this.hold = true; h.hideLower(); this.au.scene('rain'); let used = 0;
+    const P = gs.preview(), text = end === 'resume' ? `等了 ${W.min} 分鐘，場地整理好了，從${at}繼續` : end === 'call' ? `打滿 ${gs.full5} 局成為正式比賽，以 ${P.n} 局的比數 ${nk[0]} ${P.s[0]}：${P.s[1]} ${nk[1]}${P.s[0] === P.s[1] ? ' 和局收場' : ' 定勝負'}` : gs.playoff ? `季後賽要分出勝負，改天從${at}續打` : `還沒打滿 ${gs.full5} 局，改天從${at}續打`;
+    await this.cine(rainDelay, { ok: W.ok, min: W.min, end, text, step: (m) => { w.d.delay += m; used += m; h.rainTick(used); } }); if (!this.on) return 'over'; this.rainOn = this.hold = false;
+    if (end === 'call') { gs.callGame(); h.score(); c.set('over'); c.emit('over', { res: gs.result }); return 'over'; }
+    if (end === 'susp') { w.resumeDay(c.frac()); h.wipe(h.T[1]); h.tick(`保留比賽續打　從${at}開始`, -1, 4); } c.wxNow(true); v.sky(0, true); this.au.scene('play'); return end;
+  }
+  hook1(kind) { if (this.ctl.mode === 'solo' && this.pace !== 'full') { this.ffRun(kind); return true; } if (kind === 'half' && this.opt.cut && !this.view.cine) { this.cutaway(() => this.core.nextHalf()); return true; } if (kind === 'half') this.bring(true); return false; }
   cutaway(next) {
     const v = this.view, gs = this.core.gs, up = 1 - gs.bat, st = up === 1 ? (gs.inn % 2 ? v.st.stage.R : v.st.stage.L) : v.st.stage.A; this.cut = true; v.mode = 'cut'; const f = [Math.sin(st.ry), Math.cos(st.ry)], r = [f[1], -f[0]]; let t = 0, dn = false; const D = 3.2; v.cine = 'cut'; v.cineLv = up === 1 ? 1 : 0.3; v.cineLvA = up === 0 ? 1 : 0.3; const old = v.lastV; this.hud.skip(true, '略過'); this.hud.tick(`${gs.inn}局${gs.half ? '下' : '上'}結束　${TEAMS[this.hud.T[0]].nick} ${gs.score[0]}：${gs.score[1]} ${TEAMS[this.hud.T[1]].nick}`, this.hud.T[up], D); void old; this.au.scene('break');
     let lt = performance.now(); const step = () => { if (dn || !this.on) return; const nw = performance.now(); if (!this.paused) t += Math.min(0.1, (nw - lt) / 1000); lt = nw; const u = Math.min(1, t / D), a = -2.6 + 5 * u; v.look([st.x + f[0] * 8 + r[0] * a, st.y + 1.6 + u * 0.7, st.z + f[1] * 8 + r[1] * a], [st.x + r[0] * a * 0.3, st.y + 1.35, st.z + r[1] * a * 0.3], v.fovFor(40, 0.6), 60, t < 0.03); if (u >= 1) return this.cutD(); requestAnimationFrame(step); }; this.cutD = () => { if (dn) return; dn = true; this.cutD = null; this.cut = false; v.cine = null; v.lastV = ''; v.mode = ''; v.cineLv = v.cineLvA = null; this.hud.skip(false); this.au.scene('play'); this.bring(false); next(); this.after(0.01, () => this.bringLate()); }; requestAnimationFrame(step);
@@ -103,7 +114,7 @@ export class Match {
   async ffRun(kind, first = false) {
     const c = this.core, gs = c.gs, h = this.hud, v = this.view; let k = kind, open = false, forced = null, hc = first; const s = this.ctl.side; this.fast = false; this.sim = false;
     while (this.on) {
-      if (k === 'half') { gs.nextHalf(); hc = true; k = ''; c.setupHalf(); if (this.callUp()) hc = true; } if (this.relevant()) break;
+      if (k === 'half') { gs.nextHalf(); hc = true; k = ''; c.setupHalf(); if (this.callUp()) hc = true; } c.wxNow(); if (c.wx.stop(c.wmin())) { h.ff(false); this.sim = false; v.cine = null; if ((await this.rainStop()) === 'over' || !this.on) return; open = false; } if (this.relevant()) break;
       if (!open) { open = true; this.sim = true; h.setMode('sim'); h.ff(true, this.out ? '比賽進行中' : '快轉到你的回合'); h.skip(true, '加快'); v.cine = 'sim'; v.look([v.port ? 0 : 14, 30, 34], [0, 0, -34], v.fovFor(46, 0.66), 2.2, false); v.cineLv = v.cineLvA = null; c.runners = []; this.au.scene('sim'); }
       const pos = this.myPos(), fp = gs.fld === s && pos && !['P', 'C', 'DH'].includes(pos) ? pos : null, bp = this.get(gs.batter().pid), inn = `${gs.inn}${gs.half ? '下' : '上'}`, sc = gs.score[0] + gs.score[1]; c.managePitcher(gs.outs === 0 && gs.paH === 0); const r = c.simOne(fp); if (r.focus) { forced = fp; break; }
       if (r.ev) { const run = gs.score[0] + gs.score[1] - sc; h.ffLine(inn, `${nm(bp)}　${CODE[r.ev.code] || r.ev.code}${run ? `，${run} 分` : ''}`, run > 0); h.score(); this.au.scene('simpa', { run, side: gs.bat, hit: /B$|HR/.test(r.ev.code) && r.ev.code !== 'BB' }); } await this.sleep(this.fast ? 0.025 : 0.24); while (this.paused && this.on) await new Promise((q) => setTimeout(q, 120)); if (!this.on) return;
@@ -123,7 +134,7 @@ export class Match {
     const r = await modal({ title: k === 'ph' ? '換代打' : '換代跑', html: `<p>換下 ${nm(old)}（${POS_N[o[ix].pos]}）。換上的球員會接替他的守備位置。</p><div class="plist">${L.map((p) => `<button class="prow" data-m="${p.id}"><canvas data-por="${p.id}" width="96" height="96"></canvas><span class="n">${nm(p)}<small>${POS_N[p.pos]}　打擊率 ${avg(p.b)}</small></span><span class="st">${k === 'ph' ? '技巧' : '速度'}<b class="num">${k === 'ph' ? p.r.con : p.r.spd}</b></span>${ov(p)}</button>`).join('') || '<p>板凳沒有人了。</p>'}</div>`, mount: (w) => fill(w) }); if (r) { gs.substitute(s, ix, +r, null); this.hud.tick(`${k === 'ph' ? '代打' : '代跑'}　${this.get(+r).name}`, this.hud.T[s], 2.4); if (k === 'ph') this.au.voice('ph'); c.setupPA(); c.wait = 1.2; c.set('between'); }
   }
   // ── 結束 ────────────────────────────────
-  async end() { if (this.ended) return; this.ended = true; this.hud.score(); await this.sleep(this.sim ? 0.6 : 2.2); this.au.scene('over'); if (this.opt.outro !== 'off') await this.cine(postGame, {}); this.finish(); }
+  async end() { if (this.ended) return; this.ended = true; this.hud.score(); await this.sleep(this.sim ? 0.6 : 2.2); this.au.scene('over'); if (this.opt.outro !== 'off' && !this.gs.called) await this.cine(postGame, {}); this.finish(); }
   autoEnd() { const c = this.core; c.set('wait'); const rng = c.rng; this.ended = true; const gs = this.gs; if (c.next === 'half' || gs.halfOver()) { if (!gs.checkOver()) gs.nextHalf(); } runSim(gs, rng); this.finish(true); }
   finish(auto = false) { const gs = this.gs; this.dispose(); this.onEnd?.(gs, { auto }); }
   dispose() { this.on = false; removeEventListener('resize', this.rs); document.removeEventListener('visibilitychange', this.vis); this.off?.(); this.ctrl?.dispose(); this.hud?.dispose(); if (this.hudRoot) this.hudRoot.hidden = true; this.au?.dispose(); this.view?.dispose(); }

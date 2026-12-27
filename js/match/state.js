@@ -15,7 +15,7 @@ export class GameState {
     this.pit = [this.sides[0].pitcher, this.sides[1].pitcher];
     this.used = [[this.pit[0]], [this.pit[1]]];
     this.entry = {}; this.box = {}; this.rec = null; this.over = false; this.tie = false;
-    this.events = []; this.feats = [];
+    this.events = []; this.feats = []; this.wx = null; this.called = 0; this.recK = null;
     for (const sd of [0, 1]) {
       for (const o of this.sides[sd].order) { this.bx(o.pid).b.g = 1; this.bx(o.pid).f.pos[o.pos] = 1; }
       const p = this.bx(this.pit[sd]).p; p.g = 1; p.gs = 1; this.bx(this.pit[sd]).f.pos.P = 1;
@@ -124,7 +124,7 @@ export class GameState {
   nextHalf() {
     this.lob[this.bat] += this.bases.filter(Boolean).length;
     this.outs = 0; this.b = this.s = 0; this.bases = [null, null, null]; this.innErr = 0;
-    if (this.half === 0) { this.half = 1; } else { this.half = 0; this.inn++; }
+    if (this.half === 0) { this.half = 1; } else { this.half = 0; this.inn++; this.recK = this.rec && { ...this.rec }; }
     this.line[this.half][this.inn - 1] ??= 0; this.paH = 0;
     // 例行賽延長賽採突破僵局制：前一棒次的球員站上二壘，得分不算投手責失
     this.tb = !this.playoff && this.inn > this.innings; if (this.tb) this.bases[1] = { pid: this.sides[this.bat].order[(this.bi[this.bat] + 8) % 9].pid, resp: this.pitcher(), ue: true };
@@ -148,10 +148,21 @@ export class GameState {
     return old;
   }
   swapPos(side, i, j) { const o = this.sides[side].order; [o[i].pos, o[j].pos] = [o[j].pos, o[i].pos]; }
+  // ── 因雨中止：依中華職棒規則補述 1.02 ──
+  // 滿五局（五局上打完或五局下打到一半，後攻領先或平手也算）就成為正式比賽；局數較短的比賽按比例換算
+  get full5() { return Math.max(1, Math.round((this.innings * 5) / 9)); }
+  official() { const n = this.full5, [a, h] = this.score; if (this.inn !== n) return this.inn > n; if (this.half === 1) return this.outs >= 3 || h >= a; return this.outs >= 3 && h >= a; }
+  // 裁定比賽：殘局不算，以前一局的結果為準；後攻在該局下半已經領先或追平則照算
+  preview() { const [a, h] = this.score, done = this.outs >= 3, keep = this.half === 1 ? done || h >= a : done && h >= a, n = keep ? this.inn : this.inn - 1; return { n, s: keep ? [a, h] : this.line.map((l) => l.slice(0, n).reduce((x, y) => x + (y || 0), 0)) }; }
+  callGame() {
+    const [a, h] = this.score, done = this.outs >= 3, keep = this.half === 1 ? done || h >= a : done && h >= a, n = keep ? this.inn : this.inn - 1; this.called = n;
+    if (!keep) { for (const s of [0, 1]) { this.line[s].length = Math.min(this.line[s].length, n); this.score[s] = this.line[s].reduce((x, y) => x + (y || 0), 0); } this.rec = this.recK; }
+    return this._end();
+  }
   _end() {
     this.over = true;
-    const [a, h] = this.score;
-    const min5 = Math.round((this.innings / 9) * 15);
+    const [a, h] = this.score, u = this.innings / 9;
+    const min5 = Math.round(this.called && this.called <= this.full5 ? u * 12 : u * 15);
     for (const sd of [0, 1]) {
       const st = this.used[sd][0], p = this.bx(st).p;
       if (this.used[sd].length === 1) { p.cg = 1; if (this.score[1 - sd] === 0) p.sho = 1; }

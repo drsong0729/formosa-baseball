@@ -4,6 +4,7 @@ import { GameState } from '../match/state.js';
 import { defenseOf } from './lineup.js';
 import { ovr } from './player.js';
 import { PARKS } from '../data.js';
+import { Weather } from '../match/weather.js';
 
 const z = (x, m = 55) => (x - m) / 15;
 const lg = (p) => Math.log(p / (1 - p));
@@ -14,7 +15,7 @@ export function tired(p, np) {
   const cap = p.role === 'SP' ? 58 + p.r.sta * 0.62 : 14 + p.r.sta * 0.55;
   return clamp((np - cap * 0.72) / (cap * 0.55), 0, 1.4) + clamp((p.fat - 45) / 90, 0, 0.6);
 }
-export function paProbs(b, p, { np = 0, def = 55, park = 0, sidesBonus = 0, risp = false } = {}) {
+export function paProbs(b, p, { np = 0, def = 55, park = 0, sidesBonus = 0, risp = false, wet = 0, out = 0 } = {}) {
   const br = b.r, pr = p.r, t = tired(p, np);
   const bh = b.bats === 'S' ? (p.throws === 'R' ? 'L' : 'R') : b.bats;
   const plat = bh === p.throws ? -0.14 : 0.1;
@@ -22,9 +23,9 @@ export function paProbs(b, p, { np = 0, def = 55, park = 0, sidesBonus = 0, risp
   const men = risp ? z(pr.men, 52) * 0.12 : 0;
   const zv = z(pr.vel, 57) - t * 0.5, zt = z(pr.ctl, 54) - t * 0.9 + men, zu = z(pr.stu, 56) - t * 0.75 + p.form * 0.08 + men;
   const k = sg(lg(0.188) - 0.33 * zc - 0.08 * ze + 0.07 * zp + 0.3 * zu + 0.2 * zv + 0.04 * zt);
-  const bb = sg(lg(0.079) + 0.4 * ze + 0.08 * zp - 0.46 * zt - 0.04 * zu);
+  const bb = sg(lg(0.079) + 0.4 * ze + 0.08 * zp - 0.46 * zt - 0.04 * zu + 0.2 * wet);
   const hbp = clamp(0.0095 - 0.002 * zt, 0.003, 0.02);
-  const hr = clamp(sg(lg(0.0175) + 0.62 * zp + 0.12 * zc - 0.2 * zu - 0.1 * zt + Math.log(PARKS[park].hr)), 0.002, 0.14);
+  const hr = clamp(sg(lg(0.0175) + 0.62 * zp + 0.12 * zc - 0.2 * zu - 0.1 * zt + Math.log(PARKS[park].hr) + clamp(out, -8, 8) * 0.075), 0.002, 0.16);
   const babip = clamp(0.303 + 0.017 * zc + 0.011 * zs + 0.008 * zp - 0.012 * zu - 0.004 * zv - 0.017 * z(def, 57), 0.22, 0.4);
   return { k, bb, hbp, hr, babip, zp, zs };
 }
@@ -32,7 +33,7 @@ export function paProbs(b, p, { np = 0, def = 55, park = 0, sidesBonus = 0, risp
 export function simPA(gs, rng, ctx) {
   const o = gs.batter(), b = gs.P(o.pid), pit = gs.P(gs.pitcher());
   const [r1, r2, r3] = gs.bases;
-  const pr = paProbs(b, pit, { np: gs.pitches(), def: ctx.def[gs.fld], park: gs.park, sidesBonus: gs.bat === 1 ? 0.04 : -0.03, risp: !!(r2 || r3) });
+  const pr = paProbs(b, pit, { np: gs.pitches(), def: ctx.def[gs.fld], park: gs.park, sidesBonus: gs.bat === 1 ? 0.04 : -0.03, risp: !!(r2 || r3), wet: ctx.wet || 0, out: ctx.wind ? -ctx.wind[1] : 0 });
   const spd = (r) => z(gs.P(r.pid).r.spd);
   let x = rng.next();
   const np = (m) => clamp(Math.round(rng.n(m, 1.3)), 1, 11);
@@ -77,7 +78,7 @@ export function simPA(gs, rng, ctx) {
   }
   // 失誤
   const de = z(ctx.def[gs.fld], 57);
-  if (rng.chance(clamp(0.021 - 0.006 * de, 0.006, 0.045))) {
+  if (rng.chance(clamp((0.021 - 0.006 * de) * (1 + 0.9 * (ctx.wet || 0)), 0.006, 0.07))) {
     const pos = rng.wpick(['SS', '3B', '2B', '1B', 'P', 'LF', 'CF', 'RF', 'C'], [5, 4, 3.4, 1.6, 1, 0.7, 0.5, 0.7, 0.6]);
     const adv = [{ from: 0, to: 1 }];
     if (r3) adv.push({ from: 3, to: 4 }); if (r2) adv.push({ from: 2, to: 3 }); if (r1) adv.push({ from: 1, to: 2 });
@@ -173,12 +174,20 @@ export function pitchingDecision(gs, side, rng, { inningStart = false, force = f
 export function runSim(gs, rng, stop = null) {
   const ctx = { def: [0, 1].map((s) => defenseOf(gs.sides[s].order, gs.get)) };
   let guard = 0;
+  const wx = gs.wx && new Weather(gs.wx), wn = () => { if (!wx) return; const t = wx.at(((gs.inn - 1) * 2 + gs.half + gs.outs / 3) / (gs.innings * 2)); ctx.wet = wx.wet(t); ctx.wind = wx.wind(t); return t; };
   while (!gs.over && guard++ < 900) {
     if (stop && stop(gs)) return gs;
+    if (wx && (gs.paH === 0 || gs.wx.rain.k === 'heavy')) { const t = wn(); if (gs.inn > 1 && wx.stop(t) && rainOut(gs, wx, t)) break; }
     simStep(gs, rng, ctx);
   }
   if (!gs.over) gs._end();
   return gs;
+}
+// 雨太大：等雨停繼續、滿五局裁定、不滿五局保留到改天續打。回傳 true 代表比賽到此為止
+export function rainOut(gs, wx, t) {
+  const w = wx.wait(t); if (w.ok) { gs.wx.delay += w.min; return false; }
+  if (gs.official() && !gs.playoff) { gs.callGame(); return true; }
+  wx.resumeDay(((gs.inn - 1) * 2 + gs.half + gs.outs / 3) / (gs.innings * 2)); return false;
 }
 export function simStep(gs, rng, ctx) {
   const inningStart = gs.paH === 0 && gs.outs === 0;

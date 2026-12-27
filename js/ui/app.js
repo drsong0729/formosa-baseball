@@ -1,4 +1,5 @@
 // 應用程式骨架：畫面切換、主題色、存檔、比賽進出
+import { Weather } from '../match/weather.js';
 import { Sound } from '../audio/engine.js';
 import { Lobby } from '../view/lobby.js';
 import { fill, setResolver, clearPortraits } from '../view/portrait.js';
@@ -9,7 +10,7 @@ import * as SV from '../save.js';
 import * as CL from '../cloud.js';
 import { scanLeague, scanMatch } from '../achieve.js';
 import { TEAMS, PARKS, SPONSORS } from '../data.js';
-import { P as getP, dateOf, isNight, passDays, advanceTo, applyResult, newGame, attendance, simGame } from '../league/league.js';
+import { P as getP, dateOf, passDays, wxOf, advanceTo, applyResult, newGame, attendance, simGame } from '../league/league.js';
 import { afterPost } from '../league/post.js';
 import { careerAfterGame } from '../league/career.js';
 import { runSim } from '../league/sim.js';
@@ -57,8 +58,10 @@ export class App {
   quit() { this.save(); CL.flush(); this.L = null; this.slot = null; clearPortraits(); this.go('title', {}, { root: true }); }
   loading(title, html = '') { const d = document.createElement('div'); d.className = 'load'; d.style.cssText = this.ui.style.cssText; d.innerHTML = `<div class="bx">${html}<b style="font-size:1.15em">${esc(title)}</b><div class="lb" role="progressbar" aria-label="載入進度"><i></i></div><span class="mut lt2">&nbsp;</span></div>`; document.body.append(d); return { el: d, set: (p, t) => { d.querySelector('i').style.width = Math.round(p * 100) + '%'; if (t) d.querySelector('.lt2').textContent = t; }, done: () => { d.style.transition = 'opacity .25s'; d.style.opacity = 0; setTimeout(() => d.remove(), 260); } }; }
   // ── 比賽 ──
-  timeOf(g) { const L = this.L; if (PARKS[g.park].roof === 'dome') return 'dome'; if (!L) return g.time || 'night'; const w = dateOf(L, g.d).getDay(); return isNight(L, g) ? 'night' : g.id % 2 && (w === 0 || w === 6) ? 'dusk' : 'day'; }
-  infoOf(g) { const L = this.L, r = new RNG(g.id * 31 + 7), d = L ? dateOf(L, g.d) : new Date(2027, 3, 3), tm = this.timeOf(g), hr = tm === 'day' ? '14:05' : tm === 'dusk' ? '17:05' : '18:35'; const att = L ? (g.att = attendance(L, g.h, g.a, g.park, g.d, g.type !== 'R')) : Math.round(PARKS[g.park].cap * 0.86); return { when: L ? `${d.getMonth() + 1}月${d.getDate()}日（${WEEK[d.getDay()]}）${hr}` : hr, type: g.type === 'PC' ? `季後挑戰賽 第 ${g.n} 戰` : g.type === 'TS' ? `台灣大賽 第 ${g.n} 戰` : L ? '例行賽' : '快速比賽', att, umps: [0, 1, 2, 3].map(() => makeName(r, 'HS')), sp: SPONSORS[g.id % SPONSORS.length] }; }
+  timeOf(g) { const L = this.L; if (PARKS[g.park].roof === 'dome') return 'dome'; return (!L && g.time) || 'eve'; }
+  infoOf(g) { const L = this.L, r = new RNG(g.id * 31 + 7), d = L ? dateOf(L, g.d) : new Date(2027, 3, 3), tm = this.timeOf(g), hr = tm === 'day' ? '14:05' : tm === 'night' ? '18:35' : '17:30', wx = this.wxOf(g); const att = L ? (g.att = attendance(L, g.h, g.a, g.park, g.d, g.type !== 'R')) : Math.round(PARKS[g.park].cap * 0.86); return { wx, when: L ? `${d.getMonth() + 1}月${d.getDate()}日（${WEEK[d.getDay()]}）${hr}` : hr, type: g.type === 'PC' ? `季後挑戰賽 第 ${g.n} 戰` : g.type === 'TS' ? `台灣大賽 第 ${g.n} 戰` : L ? '例行賽' : '快速比賽', att, umps: [0, 1, 2, 3].map(() => makeName(r, 'HS')), sp: SPONSORS[g.id % SPONSORS.length] }; }
+  // 賽前天氣預報
+  wxOf(g) { return new Weather(wxOf(this.L || this.tmpL || this.qL, g, g.wo)).brief(); }
   // ctl：{mode,side,pid}；回傳 GameState 或 null（中途離開）
   async match(g, gs, ctl, o = {}) {
     const info = this.infoOf(g), T = gs.sides.map((s) => s.team), ld = this.loading(PARKS[g.park].name, `<div class="mu">${[0, 1].map((i) => `<div>${logo(T[i], 84)}${TEAMS[T[i]].full}</div>${i ? '' : '<em>對</em>'}`).join('')}</div>`); this.lob.clear(); this.snd.unlock(); this.snd.stopMusic(0.5); await new Promise((r) => setTimeout(r, 30)); const S = this.set, cap = PARKS[g.park].cap;

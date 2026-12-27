@@ -13,10 +13,11 @@ export function makeGround(field, park, time = 'day') {
   const data = new Uint8Array(N * N); for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const x = ((i + 0.5) / N) * 2 * R - R, z = ((j + 0.5) / N) * 2 * R - R - 50; let d = 1e9; for (const [a, b] of segs) { const vx = b[0] - a[0], vz = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * vx + (z - a[1]) * vz) / (vx * vx + vz * vz || 1))); const q = Math.hypot(x - a[0] - vx * t, z - a[1] - vz * t); if (q < d) d = q; } data[j * N + i] = Math.max(0, Math.min(255, 128 + (inside(x, z) ? 1 : -1) * d * 10)); }
   const tex = new THREE.DataTexture(data, N, N, THREE.RedFormat); tex.minFilter = tex.magFilter = THREE.LinearFilter; tex.needsUpdate = true;
   const u = { uNt: { value: time === 'night' ? 1 : time === 'dusk' ? 0.45 : 0 }, uD: { value: tex }, uGa: { value: new THREE.Vector3(...rgb(L.a)) }, uGb: { value: new THREE.Vector3(...rgb(L.b)) }, uDi: { value: new THREE.Vector3(...rgb(L.dirt)) }, uTr: { value: new THREE.Vector3(...rgb(L.track)) }, uMow: { value: { 0: 0, 1: 1, 2: 2, 3: 3, 4: 1, 5: 2, 6: 4, 7: 0, 8: 1, 9: 3 }[park.id] }, uPits: { value: park.turf === 'dome' ? 1 : 0 }, uTown: { value: ['yangming', 'dense', 'airport', 'taichung', 'lake'].includes(park.backdrop) ? 1 : 0 }, uOut: { value: new THREE.Vector3(...rgb({ dome: '#5B6066', yangming: '#6E9A4E', eastmt: '#6FA04E', balloon: '#7DA653', forest: '#5F8C46' }[park.roof === 'dome' ? 'dome' : park.backdrop] || '#8C9089')) } };
+  u.uWet = { value: 0 }; u.uSky = { value: new THREE.Vector3(0.5, 0.6, 0.7) };
   const mat = new THREE.MeshLambertMaterial({ color: '#ffffff' });
   mat.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, u); s.vertexShader = 'varying vec3 vWp;\n' + s.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n vWp = (modelMatrix * vec4(transformed, 1.0)).xyz;');
-    s.fragmentShader = `varying vec3 vWp; uniform sampler2D uD; uniform vec3 uGa,uGb,uDi,uTr,uOut; uniform float uMow,uPits,uTown,uNt;
+    s.fragmentShader = `varying vec3 vWp; uniform sampler2D uD; uniform vec3 uGa,uGb,uDi,uTr,uOut; uniform float uMow,uPits,uTown,uNt,uWet; uniform vec3 uSky;
 float h21(vec2 p){p=fract(p*vec2(123.34,345.45));p+=dot(p,p+34.345);return fract(p.x*p.y);}
 float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x),f.y);}
 float aas(float d,float w){return clamp(.5-d/max(w,1e-4),0.,1.);}
@@ -36,7 +37,7 @@ vec3 fieldC(vec2 p){
  float foul=max(p.y+abs(p.x)*1.0-1.35,-1e3); // 邊線外側
  if(uPits>.5){ dm=min(min(hp,md),min(b1,min(b2,b3))); dm=max(dm,-1e3); }
  else { float dia=(abs(p.x)+abs(p.y+D))*.70711-(D*.70711-.95); float inner=max(dia,-min(b1+.1,min(b2+.1,min(b3+.1,hp+.05)))); float arc=max(dr-28.96,foul*.70711); dm=max(arc,-inner); float path=max(min(seg(p,vec2(0.),vec2(D,-D)),seg(p,vec2(0.),vec2(-D,-D)))-1.0,-1e3); dm=min(dm,path); dm=min(min(dm,hp),md); }
- float e=w+.05; vec3 c=mix(g,di,aas(dm,e)); c=mix(c,c*.86,aas(abs(dm)-.05,e)*.5);
+ float pd=smoothstep(.50,.66,vn(p*.27)*.62+vn(p*1.05)*.38)*uWet*uWet; g*=1.-.2*uWet; di=mix(di*(1.-.46*uWet),uSky*.5+di*.12,pd*.62); float e=w+.05; vec3 c=mix(g,di,aas(dm,e)); c=mix(c,c*.86,aas(abs(dm)-.05,e)*.5);
  c=mix(c,uTr*(.88+n*.2),aas(bd-4.4,w+.12));
  float lw=.055+w*.12; float L=0.; // 白線
  float fl=min(abs(p.x+p.y),abs(p.x-p.y))*.70711; if(p.y<0.&&r>1.7&&bd>-.05) L=max(L,aas(fl-lw,w));
@@ -46,7 +47,7 @@ vec3 fieldC(vec2 p){
  return c; }
 ` + s.fragmentShader.replace('#include <map_fragment>', 'diffuseColor.rgb = fieldC(vWp.xz);');
   };
-  mat.customProgramCacheKey = () => 'ground5';
+  mat.customProgramCacheKey = () => 'ground6';
   const g = new THREE.PlaneGeometry(2600, 2600); g.rotateX(-Math.PI / 2); g.translate(0, 0, -50); const m = new THREE.Mesh(g, mat); m.receiveShadow = true; m.matrixAutoUpdate = false;
   // 投手丘、本壘板與壘包
   const G = new THREE.Group(); G.add(m); const white = new THREE.MeshLambertMaterial({ color: '#ffffff' });
@@ -54,5 +55,5 @@ vec3 fieldC(vec2 p){
   const rb = new THREE.Mesh(new THREE.BoxGeometry(0.61, 0.05, 0.15), white); rb.position.set(0, 0.255, RUBBER); G.add(rb);
   const sh = new THREE.Shape([[-0.24, -0.48], [0.24, -0.48], [0.24, -0.2], [0, 0.03], [-0.24, -0.2]].map(([a, b]) => new THREE.Vector2(a, -b))); const hp = new THREE.Mesh(new THREE.ShapeGeometry(sh).rotateX(-Math.PI / 2), white); hp.position.y = 0.022; G.add(hp);
   const bg = new THREE.BoxGeometry(0.46, 0.1, 0.46); for (const [x, z] of [[D - 0.16, -D - 0.0], [0, -2 * D + 0.1], [-D + 0.16, -D]]) { const b = new THREE.Mesh(bg, white); b.position.set(x, 0.05, z); b.rotation.y = Math.PI / 4; b.castShadow = true; G.add(b); }
-  return G;
+  G.userData.u = u; G.userData.mound = mm; return G;
 }

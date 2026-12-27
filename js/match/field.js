@@ -33,7 +33,7 @@ export class Field {
     this.fs = f; this.back = 16.6 * f;
     this.side = this._side(f);
     this.friction = park.turf === 'art' || park.turf === 'dome' ? 0.78 : 1;
-    this.dome = park.roof === 'dome';
+    this.dome = park.roof === 'dome'; this.wet = 0; // 濕滑程度 0～1
   }
   fence(th) { // 全壘打牆距離（角度 -45 左～45 右）
     const P = this.pts, t = clamp(th, -45, 45);
@@ -103,12 +103,12 @@ export function integrate(field, p0, v0, { wind = [0, 0], lift = 0, hook = 0, bo
         y = BALL_R; const hs = Math.hypot(vx, vz), steep = clamp(-vy / (hs + 0.1), 0, 1.5);
         if (!ev.land) { ev.land = { t, x, z, v: hs }; const th = angOf(x, z), r = Math.hypot(x, z); if (Math.abs(th) > 45) { if (r > BD || steep > 0.9) mark(false); } else if (r > BD * 0.98) mark(true); }
         nb++;
-        const e = (field.friction < 1 ? 0.54 : 0.45) * (field.isDirt(x, z) ? 1.05 : 1);
+        const e = (field.friction < 1 ? 0.54 : 0.45) * (field.isDirt(x, z) ? 1.05 : 1) * (1 - 0.3 * field.wet); /* 場地濕，球彈不高 */
         vy = -vy * e; const k = lerp(0.91, 0.6, clamp(steep, 0, 1)); vx *= k; vz *= k;
         if (vy < 0.75) { roll = true; vy = 0; }
       }
     } else {
-      const s = Math.hypot(vx, vz); const dec = (field.isDirt(x, z) ? 3.0 : 3.9) * field.friction;
+      const s = Math.hypot(vx, vz); const dec = (field.isDirt(x, z) ? 3.0 : 3.9) * field.friction * (1 + 0.45 * field.wet);
       if (s < dec * dt || s < 0.15) { ev.rest = { t, x, z }; vx = vz = 0; if (decided == null) mark(Math.abs(angOf(x, z)) <= 45); break; }
       const k = (s - dec * dt) / s; vx *= k; vz *= k; x += vx * dt; z += vz * dt; y = BALL_R;
     }

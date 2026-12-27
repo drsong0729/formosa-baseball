@@ -42,10 +42,11 @@ export function paintAtlas(o) {
   if (kind === 'ump') Object.assign(col, { cap: '#15181F', brim: '#15181F', sleeve: '#1D2A3E', trim: '#E9EDF2', under: skin, pants: '#8D949C', sock: '#15181F', shoe: '#15161B', collar: '#E9EDF2', gear: '#15181F', gear2: '#2A3442', sockT: '#8D949C' });
   if (kind === 'cheer') Object.assign(col, { sleeve: K.base, shoe: '#FFFFFF', sole: K.ink, pants: skin, sock: '#FFFFFF', under: skin, sockT: t.c1 });
   if (kind === 'fan') Object.assign(col, { pants: '#2B3444', shoe: '#F1F1EF', sock: '#2B3444', sockT: '#2B3444', sleeve: t.c1, under: skin, cap: t.cap });
+  if (kind === 'crew') Object.assign(col, { cap: '#F2B91D', brim: '#D99E12', sleeve: '#F2B91D', trim: '#FFFFFF', under: '#F2B91D', pants: '#22384F', sock: '#22384F', sockT: '#22384F', shoe: '#1B1D22', collar: '#D99E12', belt: '#D99E12', buckle: '#F2B91D' });
   for (const n in col) if (C[n] != null) cell(C[n], col[n]);
   // 球衣
-  { const [x, y, w, h] = AT.jersey, bc = kind === 'ump' ? '#1D2A3E' : kind === 'fan' ? t.c1 : K.base, ink = kind === 'ump' ? '#E9EDF2' : kind === 'fan' ? inkOn(t.c1) : K.ink; g.save(); g.beginPath(); g.rect(x, y, w, h); g.clip(); g.fillStyle = bc; g.fillRect(x, y, w, h);
-    if (kind !== 'ump') {
+  { const [x, y, w, h] = AT.jersey, bc = kind === 'crew' ? '#F2B91D' : kind === 'ump' ? '#1D2A3E' : kind === 'fan' ? t.c1 : K.base, ink = kind === 'ump' ? '#E9EDF2' : kind === 'fan' ? inkOn(t.c1) : K.ink; g.save(); g.beginPath(); g.rect(x, y, w, h); g.clip(); g.fillStyle = bc; g.fillRect(x, y, w, h);
+    if (kind === 'crew') { g.fillStyle = '#FFFFFF'; g.fillRect(x, y + h * 0.62, w, 9); g.fillStyle = '#22384F'; g.font = `900 78px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('場務', x + 160, y + 78); } else if (kind !== 'ump') {
       if (home && (team === 0 || team === 4) && kind !== 'fan') { g.fillStyle = mix(bc, ink, 0.28); for (let i = 0; i < 40; i++) g.fillRect(x + i * 16 + 6, y, 1.6, h); }
       if (!home || kind === 'fan') { g.fillStyle = mix(bc, '#000000', 0.12); g.fillRect(x, y + h - 26, w, 26); }
       // 肩部與側邊配色
@@ -65,7 +66,7 @@ export function paintAtlas(o) {
     }
     g.restore(); }
   // 帽徽
-  { const [x, y, w, h] = AT.logo; g.fillStyle = kind === 'ump' ? '#15181F' : K.cap; g.fillRect(x, y, w, h); if (kind !== 'ump') drawLogo(g, team, x + 20, y + 18, 88, { ring: '#FFFFFF' }); else { g.fillStyle = '#E9EDF2'; g.font = `800 40px ${NUMF}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('FBL', x + 64, y + 66); } }
+  { const [x, y, w, h] = AT.logo; g.fillStyle = kind === 'ump' ? '#15181F' : kind === 'crew' ? '#F2B91D' : K.cap; g.fillRect(x, y, w, h); if (kind === 'crew') { /* 素面帽 */ } else if (kind !== 'ump') drawLogo(g, team, x + 20, y + 18, 88, { ring: '#FFFFFF' }); else { g.fillStyle = '#E9EDF2'; g.font = `800 40px ${NUMF}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('FBL', x + 64, y + 66); } }
   { const [x, y, w, h] = AT.patch; g.fillStyle = col.sleeve; g.fillRect(x, y, w, h); if (kind === 'player') drawLogo(g, team, x + 14, y + 14, 100); }
   for (let i = 0; i < 4; i++) drawFace(g, ...AT.face(i), look, i, skin, sk2, hair, kind);
   return cv;

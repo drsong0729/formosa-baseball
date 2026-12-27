@@ -1,4 +1,5 @@
 // 聯盟主系統：開檔、賽程、逐日推進、戰績、財務、名單
+import { makeWeather } from '../match/weather.js';
 import { RNG, clamp, sum, by, ntd } from '../util.js';
 import { TEAMS, PARKS, GAME, SPONSORS } from '../data.js';
 import { createPlayer, ovr, value, fairSalary, isP, resetSeason, addStats, setNextId, getNextId, canPlay, newFld } from './player.js';
@@ -38,7 +39,7 @@ export const hooks = { month: [] }; // 每月結算時的額外處理（生涯�
 export function newLeague({ seed, games = 60, inn = 9, mode = 'gm', ut = 0, hist = 0 } = {}) {
   setNextId(1);
   const L = {
-    ver: GAME.ver, rs: seed >>> 0 || (Date.now() ^ (Math.random() * 1e9)) >>> 0, year: GAME.firstYear - hist, day: 0, phase: 'h1', mode, ut, me: null,
+    ver: GAME.ver, rs: seed >>> 0 || (Date.now() ^ (Math.random() * 1e9)) >>> 0, year: GAME.firstYear - hist, day: 0, ws: ((seed >>> 0) || Date.now()) % 99991, phase: 'h1', mode, ut, me: null,
     opt: { games, inn }, teams: [], players: {}, retired: {}, coaches: {}, pool: [], news: [], inbox: [], sched: [], awards: {}, champs: [], hof: [], ballot: [], seasons: [], rec: {}, career: null,
   };
   const rng = rngOf(L);
@@ -183,14 +184,16 @@ export function nextStarter(L, t) {
   const c = first(L, t).filter((p) => isP(p) && p.inj <= 0).sort((a, b) => a.fat - b.fat);
   return (c[0] || first(L, t).find(isP)).id;
 }
+export const wxOf = (L, g, opt = {}) => makeWeather({ park: g.park, month: dateOf(L, g.d).getMonth() + 1, seed: g.id * 131 + (L.year || 0) * 7 + (L.ws || 0), opt });
 export function newGame(L, g, opt = {}) {
-  return new GameState({ sides: [sideOf(L, g.a, { sp: opt.spA }), sideOf(L, g.h, { sp: opt.spH })], innings: opt.innings || L.opt.inn, park: g.park, playoff: g.type !== 'R', get: (id) => P(L, id) });
+  const gs = new GameState({ sides: [sideOf(L, g.a, { sp: opt.spA }), sideOf(L, g.h, { sp: opt.spH })], innings: opt.innings || L.opt.inn, park: g.park, playoff: g.type !== 'R', get: (id) => P(L, id) });
+  gs.wx = wxOf(L, g, g.wo); return gs;
 }
 export function simGame(L, g) { const gs = newGame(L, g, { innings: 9 }); runSim(gs, rngOf(L)); applyResult(L, g, gs); return gs; }
 
 export function applyResult(L, g, gs) {
   const rng = rngOf(L);
-  g.done = 1; g.s = [...gs.score]; g.hits = [...gs.H]; g.errs = [...gs.E]; g.line = gs.line.map((x) => [...x]); g.inn = gs.inn;
+  g.done = 1; g.s = [...gs.score]; g.hits = [...gs.H]; g.errs = [...gs.E]; g.line = gs.line.map((x) => [...x]); g.inn = gs.called || gs.inn; if (gs.called) g.call = gs.called;
   if (gs.result) { g.wp = gs.result.wp; g.lp = gs.result.lp; g.sv = gs.result.sv; g.mvp = gs.result.mvp; }
   const reg = g.type === 'R', tm = [g.a, g.h];
   for (const pid in gs.box) {
