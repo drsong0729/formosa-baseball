@@ -24,7 +24,7 @@
 .wx .wt{font-size:1.2em}.wx .wi{display:grid}.wx .wi svg{width:1.35em;height:1.35em}.wx .wa{display:flex;align-items:center;gap:.28em;padding-left:.55em;border-left:1px solid rgba(255,255,255,.25)}.wx .wa svg{width:1.15em;height:1.15em;fill:#FFC72C;transition:transform .3s}.wx .wa b{font-size:1.18em}.wx .wa small{font-size:.9em;font-weight:600}
 /* 左下角 K-ZONE：落點、球種、球速、轉速 */
 .kz{--p:#5C6B7A;position:absolute;left:calc(1em + var(--safe-l));bottom:calc(1em + var(--safe-b));width:9.9em;border-radius:.35em;overflow:hidden;background:rgba(12,24,40,.76);box-shadow:0 .25em 1.1em rgba(4,10,18,.45);transition:opacity .2s}
-.kz-h{display:flex;align-items:center;justify-content:center;gap:.4em;height:1.55em;background:#0E1B2C;font:700 .98em "Barlow Condensed","GoRound",sans-serif;letter-spacing:.02em}.kz-h i{width:.55em;height:.55em;border-radius:50%;background:#D8232A}
+.kz-h{display:flex;align-items:center;justify-content:center;gap:.4em;height:1.55em;background:#0E1B2C;font:700 .98em "Barlow Condensed","GoRound",sans-serif;letter-spacing:.02em}.kz-h small{font-size:.74em;font-weight:500;color:#B9C6D6}.kz-h i{width:.55em;height:.55em;border-radius:50%;background:#D8232A}
 .zone{display:block;width:100%;aspect-ratio:282/270}
 .kz-t{display:flex;align-items:center;justify-content:center;height:1.75em;background:var(--p);font-weight:800;font-size:1.02em;white-space:nowrap;transition:background .15s}.kz-t i{display:none}
 .kz-v{display:grid;grid-template-columns:1fr 1.12fr;background:#0E1B2C;padding:.2em 0 .28em}.kz-v span{display:grid;justify-items:center;line-height:1}.kz-v .r{border-left:1px solid rgba(255,255,255,.18)}.kz-v b{font-size:1.75em;line-height:1.05}.kz-v small{font-size:.76em;font-weight:600;color:#B9C7D4}.kz.hot .v b{color:#FFC72C}
