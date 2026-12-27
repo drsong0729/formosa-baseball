@@ -121,7 +121,7 @@ export class Cast {
   apart(use, dt) {
     const L = []; for (const a of use) if (a.vis) L.push([a, a.role === 'run' || a.role === 'bat' ? 0 : 1]); for (const k of this.core.state === 'inplay' || this.core.state === 'post' ? ['x_u1', 'x_u2', 'x_u3', 'x_uC'] : ['x_u1', 'x_u2', 'x_u3']) { const a = this.map.get(k); if (a?.vis) L.push([a, 2]); }
     for (const q of L) { q[2] = 0; q[3] = 0; } for (let i = 0; i < L.length; i++) for (let j = i + 1; j < L.length; j++) { const [a, ma] = L[i], [b, mb] = L[j]; if (!ma && !mb) continue; let dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz); const R = 0.92; if (d >= R) continue; if (d < 0.03) { dx = 0.7; dz = 0.7; d = 1; } const pen = R - Math.min(d, R); dx /= d; dz /= d; const wa = ma === mb ? 0.5 : ma > mb ? 1 : 0; L[i][2] -= dx * pen * wa; L[i][3] -= dz * pen * wa; L[j][2] += dx * pen * (1 - wa); L[j][3] += dz * pen * (1 - wa); }
-    for (const [a, , x, z] of L) { a.ox = damp(a.ox, clamp(x, -0.9, 0.9), 12, dt); a.oz = damp(a.oz, clamp(z, -0.9, 0.9), 12, dt); if (Math.abs(a.ox) + Math.abs(a.oz) < 0.002) a.ox = a.oz = 0; }
+    for (const [a, , x, z] of L) { a.ox = damp(a.ox, clamp(x, -0.9, 0.9), 12, dt); a.oz = damp(a.oz, clamp(z, -0.9, 0.9), 12, dt); if (!(Math.abs(a.ox) + Math.abs(a.oz) >= 0.002)) a.ox = a.oz = 0; }
   }
   reach(a, b, k, lefty) { // 手套伸向球
     const ch = a.ch, s = lefty ? 'R' : 'L', B = ch.bones[1]; B.updateWorldMatrix(true, false); const v = new THREE.Vector3(b.x, b.y, b.z).applyMatrix4(new THREE.Matrix4().copy(B.matrixWorld).invert()); v.y -= 0.325; const d = v.length(); if (d > 0.55) v.multiplyScalar(0.55 / d); const h = s === 'L' ? 12 : 15; const P = ch.pose; ch.ik(s, lerp(P[h], v.x, k), lerp(P[h + 1], v.y, k), lerp(P[h + 2], v.z, k)); }

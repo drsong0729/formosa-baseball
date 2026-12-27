@@ -11,7 +11,7 @@ export const REL_Z = RUBBER + 1.65;           // 出手點
 const FLY_D = Math.abs(REL_Z - PLATE_Z);
 export const SW = { n: 0.14, p: 0.155, c: 0.13, b: 0 }; // 揮棒到擊球點時間
 // 補位時踩在壘包側邊，讓出跑壘線
-const bag = (b) => { const [x, z] = BASES[b % 4], [nx, nz] = BASES[(b + 1) % 4], l = hypot(nx - x, nz - z) || 1; return [x + ((nx - x) / l) * 0.62, z + ((nz - z) / l) * 0.62]; };
+const bag = (b, o = 0.62) => { const [x, z] = BASES[b % 4], [nx, nz] = BASES[(b + 1) % 4], l = hypot(nx - x, nz - z) || 1; return [x + ((nx - x) / l) * o, z + ((nz - z) / l) * o]; };
 export const HOME_POS = { P: [0, RUBBER + 0.35], C: [0, 1.45], '1B': polar(33.5, 36.5), '2B': polar(43.5, 14), SS: polar(44, -14.5), '3B': polar(34, -35), LF: polar(88, -27), CF: polar(97, 0), RF: polar(88, 27) };
 // 止滑粉各段秒數：撿起、在手上拋、丟回地上
 export const UP = 1.28; // 撲接到站起來的秒數
@@ -562,7 +562,7 @@ export class MatchCore {
       const user = this.isUserF(f), inp = hypot(this.mv.x, this.mv.z);
       if (user && inp > 0.15 && f.act !== 'throw' && !(B.hold === f && P.wind)) { f.manual = this.t; const s = f.spd * Math.min(1, inp); this.mvTo(f, f.x + (this.mv.x / inp) * 4, f.z + (this.mv.z / inp) * 4, dt, s, true); continue; }
       if (f.act === 'throw' && this.t - f.at < 0.35) { f.vx *= 0.85; f.vz *= 0.85; f.x += f.vx * dt; f.z += f.vz * dt; continue; }
-      if (B.hold === f) { if (P.runB != null) { const [bx, bz] = bag(P.runB); this.mvTo(f, bx, bz, dt, f.spd); } else if (P.tagR) { const [rx, rz] = pathPos(P.tagR.u); this.mvTo(f, rx, rz, dt, f.spd); } else { f.vx *= 0.86; f.vz *= 0.86; } continue; }
+      if (B.hold === f) { if (P.runB != null) { const [bx, bz] = bag(P.runB, 0.26); this.mvTo(f, bx, bz, dt, f.spd); } else if (P.tagR) { const [rx, rz] = pathPos(P.tagR.u); this.mvTo(f, rx, rz, dt, f.spd); } else { f.vx *= 0.86; f.vz *= 0.86; } continue; }
       if (T < f.react * (f.role === 'chase' || f.role === 'backup' ? 1 : 1.2) && P.kind === 'bip') { f.act = 'ready'; continue; }
       if (user && !this.assistField && f.role === 'chase' && B.mode === 'path') { if (f.manual && this.t - f.manual < 9) { f.vx *= 0.9; f.vz *= 0.9; continue; } }
       if ((f.role === 'chase' || f.role === 'backup') && B.mode === 'path') {
@@ -570,7 +570,7 @@ export class MatchCore {
         if (f.role === 'backup') { const r = hypot(tx, tz) || 1; tx += (tx / r) * 6; tz += (tz / r) * 6; }
         if (user && f.manual && this.t - f.manual < 0.35) continue;
         const [cx, cz] = this.F.clampIn(tx, tz, 0.7); this.mvTo(f, cx, cz, dt, f.spd);
-      } else if (f.role === 'cover') { const [bx, bz] = bag(f.cb); this.mvTo(f, bx, bz, dt, f.spd); }
+      } else if (f.role === 'cover') { let [bx, bz] = bag(f.cb); if (P.runB === f.cb && B.mode === 'held' && B.hold !== f) { const q = f.cb % 4 === 1 ? [-1.5, 2.1] : [0, 1.8]; bx += q[0]; bz += q[1]; } /* 隊友自己踩壘，補位的人讓開 */ this.mvTo(f, bx, bz, dt, f.spd); }
       else if (f.role === 'cut' && P.path) { const c = P.chase?.ic || P.path.ev.land, to = P.leadB ?? 4, [bx, bz] = BASES[to % 4]; this.mvTo(f, lerp(c.x, bx, 0.46), lerp(c.z, bz, 0.46), dt, f.spd); }
       else if (f.role === 'recv' && B.mode === 'throw' && B.rc === f) this.mvTo(f, B.b[0], B.b[2], dt, f.spd * 0.8);
       else if (f.role === 'bk4') this.mvTo(f, 5, 5.5, dt, f.spd * 0.8);
@@ -629,6 +629,7 @@ export class MatchCore {
   userThrow(b) {
     const P = this.play, f = this.ball.hold; if (P.userSteal && f.pos === 'C' && b !== 'm') { const dt = this.t - P.userSteal.t; P.userSteal = null; this.startThrow(f, b, clamp(0.5 - (f.arm - 50) * 0.0016 - (f.fld - 50) * 0.0008 + 0.02, 0.3, 0.7)); return; }
     if (b === 'm') { const g = this.mateOf(f); if (g) this.startThrow(f, 0, Math.max(0.1, this.xfer(f) * 0.72 - (this.t - (P.hT || this.t))), g); return; }
+    if (+b === 1 && this.first1(f)) { if (this.own1(f, Math.max(0.12, this.xfer(f) - (this.t - (P.hT || this.t))))) { P.runB = 1; P.tagR = null; } else this.startThrow(f, 1); return; }
     const [bx, bz] = BASES[b % 4]; if (hypot(bx - f.x, bz - f.z) < 7 && !P.cover?.[b]) { P.runB = b; return; } if (hypot(bx - f.x, bz - f.z) < 3.2) { P.runB = b; return; } this.startThrow(f, b);
   }
   // 距離最近的內野隊友（外野手接到球時，就是跑出來接應的那位）
@@ -665,7 +666,7 @@ export class MatchCore {
     for (const r of this.runners) {
       if (r.out || r.done) continue;
       const nb = r.isB ? 1 : r.from + 1;
-      if (this.forced(r) && this.at(h, nb) && r.u < nb - 0.002) { this.putOut(r, 'force', nb, h); if (this.state !== 'inplay') return; continue; }
+      if (this.forced(r) && this.at(h, nb, P.runB === nb ? 0.5 : 0.95) && r.u < nb - 0.002) { this.putOut(r, 'force', nb, h); if (this.state !== 'inplay') return; continue; }
       if (r.mustRe && this.at(h, r.from) && r.u > r.from + 0.003) { this.putOut(r, 'double', r.from, h); if (this.state !== 'inplay') return; continue; }
       const on = Math.abs(r.u - Math.round(r.u)) * BD < 0.12 && !(r.isB && r.u < 0.5); if (on) continue;
       if (r.isB && r.u >= 1 && r.u < 1.03 && r.goal === 1) continue;
@@ -673,12 +674,21 @@ export class MatchCore {
       if (d < 1.12 && rdy > (P.tagD ?? 0.09)) { if (!r.tagTry || this.t - r.tagTry > 0.5) { r.tagTry = this.t; if (this.rng.chance(this.tagP(r))) { this.putOut(r, 'tag', Math.round(r.u), h); if (this.state !== 'inplay') return; } else this.emit('tagmiss', { pid: r.pid, user: this.isMine(r), slide: !!r.sl }); } }
     }
   }
-  at(f, b) { const [x, z] = BASES[b % 4]; return hypot(f.x - x, f.z - z) < 0.95; }
+  at(f, b, R = 0.95) { const [x, z] = BASES[b % 4]; return hypot(f.x - x, f.z - z) < R; }
   putOut(r, how, base, by) {
     const P = this.play; r.out = true; r.act = 'out'; r.at = this.t; P.outs.push({ pid: r.pid, from: r.from, how, base, by: by.pid, t: this.t, isB: r.isB }); this.gs.bx(by.pid).f.po++; if (this.lastThr && this.lastThr !== by) this.gs.bx(this.lastThr.pid).f.a++;
     this.emit('out', { pid: r.pid, how, base, by: by.pid, pos: by.pos, n: this.gs.outs + P.outs.length }); P.dec = null; P.runB = null; P.tagR = null;
     if (this.gs.outs + P.outs.length >= 3) this.endPlay();
   }
+  // 一壘手接到打擊球：優先自己踩壘。離壘包太遠、來不及，或投手已經快補到一壘，才傳給投手
+  own1(h, dl = 0) {
+    const P = this.play, [bx, bz] = BASES[1], d = hypot(bx - h.x, bz - h.z), run = Math.max(0, d - 0.5) / h.spd + 0.12, cv = P.cover?.[1]; if (!cv || cv === h) return true;
+    const ct = Math.max(0, hypot(cv.x - bx, cv.z - bz) - 0.8) / cv.spd, toss = Math.max(dl + this.thrT(h, 1), ct), r = this.runners.find((x) => !x.out && !x.done && (x.isB ? this.forced(x) : x.mustRe && x.from === 1)), tr = !r ? 9 : r.isB ? this.tR(r, 1) : Math.max(0, r.u - 1) * BD / r.spd;
+    if (P.runB === 1) return toss >= run || run < tr + 0.05; // 已經往壘包跑，除非來不及才改傳
+    if (d > 3.5 && ct < (d > 6 ? 0.8 : 0.45) && toss < run + 0.15 && toss < tr - 0.05) return false; // 投手已經快到壘包
+    return toss >= run || !(d > 10.5 || run > tr - 0.15);
+  }
+  first1(h) { const P = this.play; return h.pos === '1B' && P?.kind === 'bip' && !P.thr; }
   // 持球野手決策
   ballHolderAI() {
     const P = this.play, B = this.ball; if (P.wind) { if (P.wind.f.act !== 'throw' && P.wind.f.act !== 'dive') this.faceThrow(P.wind); if (this.t >= P.wind.t) this.releaseThrow(); return; }
@@ -687,7 +697,7 @@ export class MatchCore {
       if (this.preThrow && this.t - this.preThrow.t < 2.2) { const b = this.preThrow.b; this.preThrow = null; this.userThrow(b); return; }
       const lim = P.userSteal ? 0.75 : this.assistField ? 1.15 : 2.6; if (held < lim) { P.waitUser = true; return; } P.waitUser = false; if (P.userSteal) { P.userSteal = null; this.startThrow(h, P.steal, 0.12); return; }
     }
-    if (P.runB != null && this.at(h, P.runB)) P.runB = null;
+    if (P.runB != null && this.at(h, P.runB, 0.45)) P.runB = null;
     if (held < 0.1) return;
     if (P.dec && this.t - P.dec < 0.12) return; P.dec = this.t;
     const outs = this.gs.outs + P.outs.length, L = this.runners.filter((r) => !r.out && !r.done); let best = null;
@@ -695,10 +705,10 @@ export class MatchCore {
     for (const r of L) {
       const opts = []; if (this.forced(r)) opts.push([r.isB ? 1 : r.from + 1, 0]); else if (r.mustRe) opts.push([r.from, 0]); else if (r.goal > r.u + 0.02 && r.goal % 1 === 0) opts.push([Math.floor(r.u + 0.0005) + 1, 0.13]); else if (r.goal < r.u - 0.02) opts.push([Math.floor(r.u), 0.13]);
       for (const [b, tg] of opts) {
-        if (b > 4 || b < 1) continue; const [bx, bz] = BASES[b % 4], d = hypot(bx - h.x, bz - h.z), run = Math.max(0, d - 0.8) / h.spd + 0.05, thr = dl + this.thrT(h, b), own = run < thr + 0.12 || d < 5; const cv = P.cover?.[b]; const ct = cv && cv !== h ? Math.max(0, hypot(cv.x - bx, cv.z - bz) - 0.8) / cv.spd : 0;
+        if (b > 4 || b < 1) continue; const [bx, bz] = BASES[b % 4], d = hypot(bx - h.x, bz - h.z), run = Math.max(0, d - 0.8) / h.spd + 0.05, thr = dl + this.thrT(h, b), f1 = b === 1 && this.first1(h), own = f1 ? this.own1(h, dl) : run < thr + 0.12 || d < 5; const cv = P.cover?.[b]; const ct = cv && cv !== h ? Math.max(0, hypot(cv.x - bx, cv.z - bz) - 0.8) / cv.spd : 0;
         const tb = own ? run : Math.max(thr, ct), tr = b < r.u ? ((r.u - b) * BD) / r.spd : this.tR(r, b), m = tr - tb - tg;
         let v = m > 0.04 ? 1 + { 4: 0.75, 3: 0.3, 2: 0.2, 1: 0 }[b] + clamp(m, 0, 0.5) * 0.7 : m > -0.18 ? 0.35 + m : -1; if (outs === 2 && m > 0.04) v = 1 + clamp(m, 0, 1.2);
-        if (b === 2 && outs < 2 && P.kind === 'bip' && !P.airOut && m > 0.12) v += 0.35; if (b === 4 && m < 0.1) v -= 0.25;
+        if (b === 2 && outs < 2 && P.kind === 'bip' && !P.airOut && m > 0.12) v += 0.35; if (b === 4 && m < 0.1) v -= 0.25; if (f1 && own && d < 7 && m > 0.04) v += 0.6;
         if (!best || v > best.v) best = { v, b, own, r, m };
       }
     }
