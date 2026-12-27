@@ -107,3 +107,5 @@
 
 @media (max-height:480px){.hud:not(.port) .pl{grid-template-columns:1fr 1fr;bottom:calc(8.6em + var(--safe-b))}.hud:not(.port) .pt{min-width:8.6em;height:42px}.hud:not(.port) .pl .sbs{order:-1}}
 .cine .lt,.cine .hint,.sim .lt{opacity:0!important}
+
+.c-run .main .adn{display:block;color:#fff}.c-run .main .od{display:block;font-size:.8em;font-weight:700;color:#fff;white-space:nowrap;line-height:1.15}.c-run .main{width:5.2em;height:5.2em}.c-run .main[data-o="2"]{background:#1F8A4C}.c-run .main[data-o="1"]{background:#A8650A}.c-run .main[data-o="0"]{background:#8E2A2A}
