@@ -31,6 +31,14 @@ export const CLIPS = {
   // 跑步：t 為步伐相位，v 速度
   run: (t, o, v = 7) => { const a = clamp(v / 8, 0.25, 1.15), s = Math.sin(t), c = Math.cos(t); o.set(STAND); o[6] = 8 + a * 13; o[9] = -6 - a * 6; o[1] = s * 9 * a; o[7] = -s * 17 * a; o[4] = Math.abs(c) * 0.055 * a; o[18] = -14 * a - s * 52 * a; o[23] = -14 * a + s * 52 * a; o[20] = 2; o[25] = -2; o[21] = 14 + 74 * a * Math.max(0, Math.sin(t + 2.25)); o[26] = 14 + 74 * a * Math.max(0, Math.sin(t + 2.25 + Math.PI)); o[22] = -s * 16; o[27] = s * 16; o[12] = 0.27; o[13] = -0.2 + s * 0.05; o[14] = 0.1 - s * 0.27 * a; o[15] = -0.27; o[16] = -0.2 - s * 0.05; o[17] = 0.1 + s * 0.27 * a; },
   walk: (t, o) => { const s = Math.sin(t); o.set(STAND); o[6] = 4; o[1] = s * 5; o[7] = -s * 8; o[18] = -4 - s * 25; o[23] = -4 + s * 25; o[21] = 8 + 30 * Math.max(0, Math.sin(t + 2.2)); o[26] = 8 + 30 * Math.max(0, Math.sin(t + 2.2 + Math.PI)); o[14] = 0.06 - s * 0.16; o[17] = 0.06 + s * 0.16; o[13] = -0.36; o[16] = -0.36; o[4] = Math.abs(Math.cos(t)) * 0.018; },
+  // 側滑步離壘：p 是累計步數（往下一壘是角色的右手邊），右腳先跨、左腳併上，步伐跟著實際移動距離走
+  shuffle: (t, o, v, arg) => {
+    const p = ((arg?.p ?? 0) % 1 + 1) % 1, k = arg?.k ?? 1, sp = 0.5 - 0.5 * Math.cos(p * 6.283), rl = p < 0.5 ? Math.sin(p * 6.283) : 0, ll = p >= 0.5 ? -Math.sin(p * 6.283) : 0; o.set(READY);
+    o[6] = lerp(14, 27, k); o[9] = -o[6] * 0.8; o[8] = (rl - ll) * 5; o[4] = 0.05 * sp; o[18] = -46 * k - 6 - ll * 16; o[23] = -46 * k - 6 - rl * 16; o[20] = 7 + sp * 24; o[25] = -7 - sp * 24; o[21] = 62 * k + 10 + ll * 34; o[26] = 62 * k + 10 + rl * 34; o[22] = -18 + ll * 10; o[27] = -18 + rl * 10;
+    o[12] = 0.33 + sp * 0.07; o[13] = -0.2 - sp * 0.04; o[14] = 0.14 + ll * 0.1; o[15] = -0.33 - sp * 0.07; o[16] = -0.2 - sp * 0.04; o[17] = 0.14 + rl * 0.1;
+  },
+  // 站在壘包上等投手：重心放低、一腳踩壘
+  onbag: (t, o) => { o.set(STAND); const b = Math.sin(t * 2.1); o[6] = 10 + b * 1.5; o[9] = -8; o[18] = -16; o[21] = 24; o[23] = -4; o[26] = 6; o[20] = 9; o[25] = -7; o[12] = 0.27; o[13] = -0.33; o[14] = 0.12 + b * 0.01; o[15] = -0.27; o[16] = -0.33; o[17] = 0.12 - b * 0.01; },
   lead: (t, o) => { o.set(READY); const b = Math.sin(t * 6) * 0.5 + 0.5; o[6] = 26; o[12] = 0.34; o[13] = -0.24; o[14] = 0.16; o[15] = -0.34; o[16] = -0.24; o[17] = 0.16; o[20] = 20; o[25] = -20; o[21] -= b * 10; o[26] -= b * 10; },
 };
 
@@ -214,5 +222,5 @@ export class Player {
     this.ch.mir = this.mir; this.ch.apply(P, { bat, mirror: this.mir, air: AIR.has(n) });
   }
 }
-const LOOP = new Set(['apart', 'grab', 'psign', 'stand', 'hands', 'ready', 'readyof', 'crouch', 'lead', 'stance', 'pset', 'joy', 'sad', 'clap', 'clapup', 'wave', 'high5', 'line', 'practice', 'uhr', 'hold', 'trophy']);
+const LOOP = new Set(['apart', 'grab', 'psign', 'stand', 'hands', 'ready', 'readyof', 'crouch', 'lead', 'onbag', 'stance', 'pset', 'joy', 'sad', 'clap', 'clapup', 'wave', 'high5', 'line', 'practice', 'uhr', 'hold', 'trophy']);
 export { STAND, READY };

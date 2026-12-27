@@ -97,3 +97,6 @@
 .ib.fsb svg{width:1.35em;height:1.35em;fill:none}
 
 .c-base{width:8em;height:8em}.c-base .main{right:0;bottom:0;width:7em;height:7em;font-size:1.2em;background:#1E7A46;line-height:1.1}.c-base .main small{display:block;font-size:.66em;font-weight:800;opacity:.9}.c-base .main.on{background:#FFC72C;color:#0E1B2C}
+.base .lt{left:calc(1.2em + var(--safe-l));bottom:auto;top:calc(8.2em + var(--safe-t));transform:translate(-120%,0);font-size:.82em}.base .lt.show{transform:none}
+.port.base .lt{top:auto;bottom:calc(1em + var(--safe-b));font-size:.9em}.port.base .lt .st{display:none}
+.base .lt .tx{display:none}

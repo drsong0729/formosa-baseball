@@ -97,7 +97,7 @@ export class MatchCore {
     if (S !== 'windup' && S !== 'flight' && S !== 'inplay') this.coast();
     if (this.f.P?.act === 'follow' && (S === 'inplay' ? this.t - this.f.P.at > 0.5 : this.t - this.f.P.at > this.windT * 0.85)) this.landP();
     for (const k in this.f) { const f = this.f[k]; if (f.act === 'dive' && this.t - f.at > UP) this.upDive(f); }
-    if (S === 'between') { this.idleMove(dt); this.giveBack(); this.rosinStep(dt); if (this.posted(dt) && this.st > this.wait) { this.set('ready'); this.emit('ready', { user: this.userPitch() || this.userCall() }); this.think = this.rng.f(0.6, 1.1) * (this.fast ? 0.2 : 1); } }
+    if (S === 'between') { this.idleMove(dt); this.giveBack(); this.rosinStep(dt); if (this.posted(dt) && this.st > this.wait) { this.set('ready'); this.emit('ready', { user: this.userPitch() || this.userCall() }); this.think = this.rng.f(0.6, 1.1) * (this.fast ? 0.2 : 1) + (this.runners.length && !this.fast ? (this.myRunner() ? 0.9 : 0.35) : 0); } }
     else if (S === 'ready') { this.idleMove(dt); this.stReady(dt); }
     else if (S === 'windup') { this.idleMove(dt); this.leadMove(dt); if (this.st >= this.windT) this.release(); }
     else if (S === 'flight') { this.leadMove(dt); this.stFlight(dt); }
