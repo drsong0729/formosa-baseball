@@ -458,6 +458,8 @@ export class MatchCore {
   // ── 進行中的守備與跑壘 ─────────────────────
   stPlay(dt) {
     const P = this.play, B = this.ball, T = this.t - P.t0;
+    if (!P.hitS && P.kind === 'bip' && P.landed && !P.caught && !P.errBy && !P.dead0 && !P.outs.length) { // 確定是安打的那一刻：球在外野落地，或打者先踩上一壘
+      const br = this.runners.find((r) => r.isB), e = P.path?.ev, far = B.mode === 'path' && e?.fair && hypot(B.x, B.z) > 47; if (br && (far || (br.u >= 1 && !(P.thr1 > 1)))) { P.hitS = true; this.emit('safehit', { pid: br.pid, far }); } }
     // 球
     if (B.mode === 'path') {
       const tb = this.t - B.t0, E = B.path.ev; [B.x, B.y, B.z] = sampleAt(B.path, tb);
@@ -767,10 +769,11 @@ export class MatchCore {
   groundRule() { const adv = [{ from: 0, to: 2 }]; for (const r of this.runners) if (!r.isB) adv.push({ from: r.from, to: Math.min(4, r.from + 2) }); this.emit('gr2', {}); this.finishPA({ code: '2B', adv }); }
   homeRun(path, r) {
     const adv = [{ from: 0, to: 4 }]; for (const x of this.runners) adv.push({ from: x.from, to: 4 });
-    this.ball.mode = 'path'; this.ball.path = path; this.ball.t0 = this.t; this.hrT = path.ev.hr.t;
+    this.ball.mode = 'path'; this.ball.path = path; this.ball.t0 = this.t; { // 全壘打落地（看台）的時間：畫面、比分、歡呼都等到這一刻
+      const H = path.ev.hr, n = path.px.length; let i = Math.ceil(H.t * 60) + 1; while (i < n - 1 && !(path.py[i] <= path.py[i - 1] && path.py[i + 1] >= path.py[i])) i++; /* 第一次彈起＝落點 */ this.hrT = Math.max(H.t + 0.15, i / 60); }
     const br = this.mkR(this.bat.pid, 0); br.isB = true; br.delay = 0.6; this.runners.push(br); for (const x of this.runners) { x.goal = 4; x.trot = true; x.stealing = false; }
-    this.play = { kind: 'hr', path, t0: this.t, outs: [], r }; this.emit('hr', { pid: this.bat.pid, dist: path.ev.dist, runs: adv.length, ev: r.ev, la: r.la, t: path.ev.hr.t });
-    this.finishPA({ code: 'HR', adv }, false, this.fast ? 0.2 : path.ev.hr.t + (this.quickHR ? 2.2 : 7.2));
+    this.play = { kind: 'hr', path, t0: this.t, outs: [], r }; this.emit('hr', { pid: this.bat.pid, dist: path.ev.dist, runs: adv.length, ev: r.ev, la: r.la, t: this.hrT });
+    this.finishPA({ code: 'HR', adv }, false, this.fast ? 0.2 : this.hrT + (this.quickHR ? 2.2 : 7.2));
   }
   // 結算進場球
   endPlay() {

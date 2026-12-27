@@ -2,7 +2,7 @@
 //   p 投手（封閉編織網，藏住握球）  c 捕手（圓形厚墊、無分指）  1 一壘（長勺形、H 網）
 //   i 二壘與游擊（小而淺、工字網）  3 三壘（梯形網）  o 外野（最長、H 網深袋）
 import * as THREE from '../vendor/three.module.min.js';
-import { clamp, lerp } from '../util.js';
+import { clamp, lerp, smooth } from '../util.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 export const kindOf = (pos) => ({ P: 'p', C: 'c', '1B': '1', '2B': 'i', SS: 'i', '3B': '3', LF: 'o', CF: 'o', RF: 'o', SP: 'p', RP: 'p', CP: 'p' })[pos] || 'i';
@@ -24,7 +24,18 @@ class Kit {
   // 參數曲面（球袋、封閉網、手背）；two 兩面都畫
   patch(f, nu, nv, col, two = false) { const c = typeof col === 'function' ? null : new THREE.Color(col); for (const s of two ? [1, -1] : [1]) { const b = this.p.length / 3; for (let v = 0; v <= nv; v++) for (let u = 0; u <= nu; u++) { const q = f(u / nu, v / nv, s), k = c || new THREE.Color(col(u / nu, v / nv)); this.p.push(q.x, q.y, q.z); this.c.push(k.r, k.g, k.b); } for (let v = 0; v < nv; v++) for (let u = 0; u < nu; u++) { const a = b + v * (nu + 1) + u, d = a + nu + 1; s > 0 ? this.i.push(a, a + 1, d, a + 1, d + 1, d) : this.i.push(a, d, a + 1, a + 1, d, d + 1); } } return this; }
   cut() { this.hull = this.i.length; return this; } // 之後加的細部（皮繩）不描黑邊
-  build() { const mk = (n) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(this.c, 3)); g.setIndex(this.i.slice(0, n)); g.computeVertexNormals(); const c = this.p.length / 3; g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(c * 2), 2)); g.setAttribute('aFace', new THREE.Float32BufferAttribute(new Float32Array(c).fill(1), 1)); g.computeBoundingSphere(); return g; }; return { g: mk(this.i.length), o: mk(this.hull || this.i.length) }; }
+  // 加厚並往掌心捲：指尖、拇指、球網向前包成碗狀；球袋深處與指縫壓暗，立體感在遠處也看得出來
+  puff() {
+    const p = this.p, c = this.c; for (let i = 0; i < p.length; i += 3) {
+      const x = p[i], y = p[i + 1], z = p[i + 2]; if (y < -0.045) {
+        const d = clamp((-y - 0.045) / 0.2, 0, 1), sd = clamp(Math.abs(x) / 0.13, 0, 1), k = smooth(clamp((-y - 0.045) / 0.05, 0, 1)); let nz = z * lerp(1, 1.75, k) + (d * d * 0.05 + sd * sd * 0.03 - 0.012) * k;
+        const cu = d * d * 0.32; p[i + 1] = y * (1 - cu * 0.42); p[i] = x * (1 - d * 0.06); nz -= 0.006 * k; p[i + 2] = nz;
+        const r = Math.hypot(x / 0.1, (y + 0.1) / 0.1), inner = z < 0.024 && z > -0.02 ? clamp(1 - r, 0, 1) : 0, back = z < -0.02 ? 0.12 : 0, ao = 1 - inner * 0.42 - back + clamp((z - 0.05) * 3.2, 0, 0.2); c[i] = Math.min(1, c[i] * ao); c[i + 1] = Math.min(1, c[i + 1] * ao); c[i + 2] = Math.min(1, c[i + 2] * ao);
+      }
+    }
+    return this;
+  }
+  build() { this.puff(); const mk = (n) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(this.c, 3)); g.setIndex(this.i.slice(0, n)); g.computeVertexNormals(); const c = this.p.length / 3; g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(c * 2), 2)); g.setAttribute('aFace', new THREE.Float32BufferAttribute(new Float32Array(c).fill(1), 1)); g.computeBoundingSphere(); return g; }; return { g: mk(this.i.length), o: mk(this.hull || this.i.length) }; }
 }
 const curve = (pts, n) => new THREE.CatmullRomCurve3(pts.map((p) => V(...p)), false, 'centripetal').getPoints(n);
 const digit = (pts, n) => { const c = new THREE.CatmullRomCurve3(pts.map((p) => V(...p)), false, 'centripetal'); return [...Array.from({ length: n }, (_, i) => (i / (n - 1)) * 0.86), 0.91, 0.95, 0.98, 0.997].map((t) => c.getPoint(t)); }; // 指尖取樣較密，才會圓

@@ -103,8 +103,9 @@ export class Match3D {
       if (t === 'ball') { this.board(); } if (t === 'hit') { if (d.fair) { this.shake = d.ev > 40 ? 0.22 : 0.1; this.crowd.burst(bt, 0.8, 0.8); } const L = d.path.ev.land, dead = !d.fair && (d.la <= 12 || c.F.beyondFoul(L.x, L.z) || d.path.ev.hr); this.setCam(dead ? 'pitch' : 'ball'); this.hitD = d; } if (t === 'foul') { this.call('C', 'ufoul', 1.2); this.board(); }
       if (t === 'land') this.puff(d.x, d.z, 4, c.F.isDirt(d.x, d.z) ? '#C98E66' : '#7FB56A'); if (t === 'out') { const w = d.how === 'air' ? (d.pos === 'LF' || d.pos === '3B' || d.pos === 'SS' ? 3 : d.pos === 'CF' ? 2 : 1) : d.base === 4 ? 'C' : d.base || 1; this.call(w, 'uout', 1.3); this.crowd.burst(ft, 1.4, 0.8); if (d.how !== 'air' && d.base !== 1) { const [x, z] = BASES[(d.base || 0) % 4]; this.puff(x, z, 6); } this.board(gs.outs + (c.play?.outs.length || 0)); if (d.dive) this.hi = 1; }
       if (t === 'touch') { this.tch = d; } if (t === 'tagmiss') { this.crowd.burst(bt, 2); this.call(c.play?.cover?.[4] === c.ball.hold ? 'C' : 2, 'usafe', 1.2); } if (t === 'run') { this.crowd.burst(bt, 2.6); if (d.close) this.call('C', 'usafe', 1.2); } if (t === 'safe') this.call(d.base, 'usafe', 1.3); if (t === 'sb') this.call(d.base || 2, 'usafe', 1.3);
-      if (t === 'hr') { this.setCam('hr'); this.crowd.burst(bt, 9); this.call(2, 'uhr', 5); this.st.setBoard({ msg: '全壘打！', sub: `${Math.round(d.dist)} 公尺`, team: gs.sides[gs.bat].team }); this.st.setRibbon('全壘打！！', gs.sides[gs.bat].team, true); this.bdH = 6; this.after(d.t, () => this.confetti(gs.sides[gs.bat === 1 ? 1 : 0].team, 0, -20)); }
-      if (t === 'play') { this.board(); if (/^[123]B$/.test(d.code)) this.crowd.burst(bt, 2.2); if (d.ev.runs && d.code !== 'HR') { this.st.setBoard({ msg: '得分！', team: gs.sides[gs.half].team }); this.bdH = 2.2; } this.moods(d); } if (t === 'sb') this.crowd.burst(bt, 2); if (t === 'cs') this.crowd.burst(ft, 2);
+      if (t === 'hr') { this.setCam('hr'); const ht = gs.sides[gs.bat].team; this.after(d.t, () => { this.crowd.burst(bt, 9); this.call(2, 'uhr', 5); this.st.setBoard({ msg: '全壘打！', sub: `${Math.round(d.dist)} 公尺`, team: ht }); this.st.setRibbon('全壘打！！', ht, true); this.bdH = 6; }); this.after(d.t, () => this.confetti(gs.sides[gs.bat === 1 ? 1 : 0].team, 0, -20)); }
+      if (t === 'hit') this.hitS = false; if (t === 'safehit') { this.hitS = true; this.crowd.burst(bt, 2.4); }
+      if (t === 'play') { if (d.code !== 'HR') this.board(); if (/^[123]B$/.test(d.code) && !(this.hitS && d.code === '1B')) this.crowd.burst(bt, 2.2); if (d.ev.runs && d.code !== 'HR') { this.st.setBoard({ msg: '得分！', team: gs.sides[gs.half].team }); this.bdH = 2.2; } this.moods(d); } if (t === 'sb') this.crowd.burst(bt, 2); if (t === 'cs') this.crowd.burst(ft, 2);
       if (t === 'error') this.crowd.burst(bt, 1.6); if (t === 'over') { this.board(); this.crowd.burst(gs.result?.win === 1 ? 0 : 1, 8); }
     });
   }
@@ -126,7 +127,7 @@ export class Match3D {
       if (c.ctl.mode === 'solo' && (this.tpf() || this.rpf())) return; if (c.userBat()) { const s = c.bat?.m || -1; this.look([P ? s * 0.16 : -s * 0.1, P ? 2.3 : 2.05, P ? 8.4 : 7.2], [P ? s * 0.2 : -s * 0.05, P ? 1.02 : 1.0, -8], this.fovFor(P ? 22 : 25, P ? 0.56 : 0.42), 9, cut || this.lastV !== 'b'); this.lastV = 'b'; }
       else if (c.userCall()) { this.look([0, 2.75, P ? 8.4 : 7.6], [0, 0.95, -5], this.fovFor(25, 0.42), 9, cut || this.lastV !== 'c'); this.lastV = 'c'; }
       else if (c.userPitch()) { const l = this.get(c.gs.pitcher()).throws === 'L' ? -1 : 1; this.look([l * 2.9, 4.3, RUBBER - 25], [l * 0.36, 0.98, 0], this.fovFor(P ? 7.2 : 5.9, P ? 0.3 : 0.5), 9, cut || this.lastV !== 'p'); this.lastV = 'p'; }
-      else { this.look([3.6, 10.2, -112], [0.12, 1.3, -6], this.fovFor(5.1, 0.42), 9, cut || this.lastV !== 'tv'); this.lastV = 'tv'; }
+      else { this.look([P ? 11 : 13.5, 10.6, -110], [P ? 0.75 : 0.95, P ? 1.3 : 1.12, -6], this.fovFor(P ? 5.1 : 3.9, 0.42), 9, cut || this.lastV !== 'tv'); this.lastV = 'tv'; }
     }
     if ((m === 'ball' || m === 'pitch') && this.tpf()) return;
     if ((m === 'ball' || m === 'hr') && this.lastV === 'r' && this.rpf()) return; // 自己在壘上：維持跑者視角，視線跟球
@@ -183,7 +184,7 @@ export class Match3D {
         const me = this.mode === 'hr' ? null : this.tpf();
         const rr = me ? null : this.rnow(), keep = rr && (this.lastV === 'r' || (c.state === 'inplay' && c.play && c.play.kind !== 'bip'));
         if (keep) this.runThird(rr, dt);
-        else if (this.mode === 'hr') { const T = c.play?.path?.ev.hr?.t ?? 3; if (this.mt < T + 1.4) { const x = b.x, z = b.z, r = Math.hypot(x, z) || 1; this.tp.set(x * 0.42 + (x / r) * 2, 6 + b.y * 0.55, z * 0.42 + 16); this.tl.set(x, Math.max(2, b.y * 0.92), z); this.tf = this.fovFor(38, 0.55); this.ck = 5; } else { const r = c.runners.find((q) => q.isB), a = r && this.cast.map.get(r.pid + 'player'); if (a) { const s = Math.sin(this.mt * 0.25); this.tp.set(a.x * 0.6 + s * 6, 3.4, a.z * 0.55 + 9); this.tl.set(a.x, 1.5, a.z); this.tf = this.fovFor(30, 0.5); this.ck = this.hrCut ? 4 : 60; this.hrCut = true; } } }
+        else if (this.mode === 'hr') { const T = c.hrT ?? 3; if (this.mt < T + 1.1) { const x = b.x, z = b.z, r = Math.hypot(x, z) || 1; this.tp.set(x * 0.42 + (x / r) * 2, 6 + b.y * 0.55, z * 0.42 + 16); this.tl.set(x, Math.max(2, b.y * 0.92), z); this.tf = this.fovFor(38, 0.55); this.ck = 5; } else { const r = c.runners.find((q) => q.isB), a = r && this.cast.map.get(r.pid + 'player'); if (a) { const s = Math.sin(this.mt * 0.25); this.tp.set(a.x * 0.6 + s * 6, 3.4, a.z * 0.55 + 9); this.tl.set(a.x, 1.5, a.z); this.tf = this.fovFor(30, 0.5); this.ck = this.hrCut ? 4 : 60; this.hrCut = true; } } }
         else if (me && c.state === 'inplay') this.third(me, dt, false);
         else if (this.lastV === 't' && c.state === 'post' && c.ctl.mode === 'team') { /* 停在最後的守備鏡頭 */ }
         else if (me) this.third(me, dt, false);
