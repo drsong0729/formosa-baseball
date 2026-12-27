@@ -1,4 +1,5 @@
 // Q 版人物：以基本形狀合併成單一骨架網格，貼圖集上色，卡通光影＋描邊
+import { gloveSet } from './glove.js';
 import * as THREE from '../vendor/three.module.min.js';
 import { AT, C, paintAtlas } from './art.js';
 import { clamp, lerp, rad } from '../util.js';
@@ -126,14 +127,13 @@ export function toon(o = {}) {
     s.fragmentShader = 'uniform float uRim; uniform vec3 uRimC; uniform float uFlash;\n' + s.fragmentShader.replace('#include <opaque_fragment>', 'float rm = pow(1.0 - clamp(dot(normalize(normal), normalize(vViewPosition)), 0.0, 1.0), 3.0);\n outgoingLight += uRimC * smoothstep(0.35, 0.75, rm) * uRim * (diffuseColor.rgb * 0.7 + 0.15); outgoingLight = mix(outgoingLight, vec3(1.0), uFlash);\n#include <opaque_fragment>'); };
   m.customProgramCacheKey = () => 'toon1'; return m;
 }
-let outM = null; export function outlineMat() {
+let gloveM = null, outM = null; export function outlineMat() {
   if (outM) return outM; outM = new THREE.MeshBasicMaterial({ color: '#1a1420', side: THREE.BackSide, fog: true });
   outM.onBeforeCompile = (s) => { s.vertexShader = s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n#ifndef USE_SKINNING\n transformed += normalize(normal) * 0.0135;\n#endif').replace('#include <skinning_vertex>', '#include <skinning_vertex>\n#ifdef USE_SKINNING\n transformed += normalize(objectNormal) * 0.0135;\n#endif'); }; return outM;
 }
 export const bodyG = (kind, L, det = 1) => cached(`b_${kind}_${L.hair}_${L.socks}_${det}`, () => { const o = DET; DET = det; const g = bodyGeo(kind, L).build(); DET = o; return g; });
 const partG = (n) => cached('p_' + n, () => { const G = new Geo(); if (n === 'cap') capGeo(G); if (n === 'helmL') helmetGeo(G, 1); if (n === 'helmR') helmetGeo(G, -1); if (n === 'mask') maskGeo(G); if (n.startsWith('ht')) hairGeo(G, +n.slice(2), 0, true); const g = G.build(false); g.translate(0, -1.05, 0); g.computeBoundingSphere(); return g; });
 export function batGeo() { return cached('bat', () => { const p = [[0, 0.001], [0, 0.03], [0.02, 0.031], [0.035, 0.017], [0.25, 0.0175], [0.45, 0.027], [0.62, 0.0375], [0.84, 0.0385], [0.875, 0.032], [0.885, 0.001]]; const g = new THREE.LatheGeometry(p.map(([y, r]) => new THREE.Vector2(r * 1.15, y)), 14); const c = []; for (let i = 0; i < g.attributes.position.count; i++) { const y = g.attributes.position.getY(i); const k = y < 0.3 ? [0.1, 0.1, 0.12] : [1, 1, 1]; c.push(...k); } g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); g.setAttribute('aFace', new THREE.Float32BufferAttribute(new Float32Array(g.attributes.position.count), 1)); return g; }); }
-export function gloveGeo(kind = 'f') { return cached('glove' + kind, () => { const G = new Geo(), c = 0; const k = kind === 'c' ? 1.18 : 1; G.add(sph(0.1 * k, 14, 10), 0, c, T(0, -0.075, 0.012, 1.02, 1.12, 0.52)); if (kind === 'c') G.add(new THREE.TorusGeometry(0.105, 0.032, 8, 18), 0, c, T(0, -0.085, 0.02, 1.05, 1.15, 1)); else { for (let i = 0; i < 4; i++) G.add(sph(0.036, 9, 7), 0, c, T(-0.06 + i * 0.038, -0.168 - (i === 1 || i === 2 ? 0.016 : 0), 0.02, 0.9, 1.7, 0.9)); G.add(sph(0.038, 9, 7), 0, c, T(0.09, -0.09, 0.042, 0.9, 1.75, 0.9, 0, 0, 28)); G.add(sph(0.05, 8, 6), 0, c, T(0.05, -0.145, 0.035, 1, 1, 0.35)); } G.add(cyl(0.062, 0.066, 0.05, 12, true), 0, c, T(0, 0.012, 0)); return G.build(false); }); }
 export const GLOVE_C = ['#8A4B22', '#1E1C22', '#C98A3C', '#B23A2A', '#274C9A', '#5B3418'], BAT_C = ['#D9AE6E', '#2A1D18', '#B87A3A', '#1C2A44', '#9C2E26'];
 
 export const PN = 52; // 姿勢欄位數
@@ -153,7 +153,11 @@ export class Chibi {
   setHead(n) { if (this.headN === n) return; this.headN = n; const hs = this.o.look.hair; if (!n && this.kind !== 'cheer' && (hs === 0 || hs === 2 || hs === 4 || hs === 6)) n = 'ht' + hs; if (this.hat) { this.bones[J.head].remove(this.hat); this.hat = null; } if (this.hatO) { this.bones[J.head].remove(this.hatO); this.hatO = null; } if (!n) return; const g = partG(n); this.hat = new THREE.Mesh(g, this.mat); this.hat.castShadow = !!this.o.shadow; this.bones[J.head].add(this.hat); if (this.out) { this.hatO = new THREE.Mesh(g, outlineMat()); this.bones[J.head].add(this.hatO); } }
   // 脫帽致意時拿在右手的帽子
   capHand(on) { if (!!this.capH === !!on) return; if (!on) { this.bones[J.handR].remove(this.capH); this.capH = null; return; } const g = partG('cap'), G = (this.capH = new THREE.Group()), q = new THREE.Group(); q.add(new THREE.Mesh(g, this.mat)); if (this.out) q.add(new THREE.Mesh(g, outlineMat())); q.position.set(0, -0.44, 0); G.add(q); G.position.set(0, -0.1, 0.05); G.rotation.set(rad(-100), 0, 0); G.scale.setScalar(0.8); this.bones[J.handR].add(G); }
-  setGlove(on, side = 'L', ci = 0, kind = 'f') { if (this.glove) { this.glove.parent.remove(this.glove); this.glove = null; } if (!on) return; const g = gloveGeo(kind), m = toon({ color: GLOVE_C[ci % 6] }); this.glove = new THREE.Group(); const a = new THREE.Mesh(g, m); if (side === 'R') a.scale.x = -1; this.glove.add(a); if (this.out) { const b = new THREE.Mesh(g, outlineMat()); if (side === 'R') b.scale.x = -1; this.glove.add(b); } this.glove.castShadow = true; this.bones[side === 'L' ? J.handL : J.handR].add(this.glove); this.gSide = side; }
+  setGlove(on, side = 'L', ci = 0, kind = 'i') {
+    if (this.glove) { this.glove.parent.scale.setScalar(1); this.glove.parent.remove(this.glove); this.glove = null; } if (!on) return; const { g, o } = gloveSet(kind, ci % 6, DET < 0.8 ? 0.7 : 1), m = (gloveM ||= Object.assign(toon({ color: '#ffffff', vertexColors: true }), { side: THREE.DoubleSide })), sx = side === 'R' ? -1 : 1; this.glove = new THREE.Group(); const a = new THREE.Mesh(g, m); a.scale.x = sx; a.castShadow = !!this.o?.shadow; this.glove.add(a);
+    if (this.out) { const b = new THREE.Mesh(o, outlineMat()); b.scale.x = sx; this.glove.add(b); } const hb = this.bones[side === 'L' ? J.handL : J.handR]; hb.scale.setScalar(0.4); this.glove.scale.setScalar(2.5); hb.add(this.glove); // 手伸進手套裡，不會從球袋冒出來
+    this.gSide = side; this.gKind = kind;
+  }
   setBat(on, ci = 0) { if (!on) { if (this.bat) this.bat.visible = false; this.hasBat = false; return; } if (!this.bat) { this.bat = new THREE.Group(); const m = toon({ color: BAT_C[ci % 5], vertexColors: true }); this.bat.add(new THREE.Mesh(batGeo(), m)); if (this.out) this.bat.add(new THREE.Mesh(batGeo(), outlineMat())); this.inner.add(this.bat); } this.bat.visible = true; this.hasBat = true; }
   face(i) { const u = this.mat.userData.uFace || (this.mat.userData.uFace = { value: 0 }); u.value = i; this.fx = i; }
   // 依目前 pose 陣列設定骨架。P 欄位見 anim.js

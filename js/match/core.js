@@ -460,7 +460,7 @@ export class MatchCore {
     // 跑者
     if (((this.t * 120) | 0) % 8 === 0) for (const r of this.runners) if (!r.out && !r.done) this.decide(r);
     for (const r of this.runners) if (!r.out && !r.done) { if (r.delay > 0) { r.delay -= dt; continue; } this.runTo(r, r.goal, dt); }
-    this.checkOuts(); if (this.state !== 'inplay') return;
+    this.checkOuts(); if (this.state !== 'inplay') return; this.annRuns();
     this.ballHolderAI(); if (this.state !== 'inplay') return;
     this.checkEnd(dt, T);
   }
@@ -490,7 +490,12 @@ export class MatchCore {
   }
   tagP(r) { const s = r.sl; if (!s) return 0.95; const w = clamp((this.t - this.play.hT - 0.2) * 0.7, 0, 0.32); return Math.min(0.94, w + ({ perf: { foot: 0.6, head: 0.74 }, good: { foot: 0.76, head: 0.84 } }[s.q]?.[s.k] ?? { early: 0.9, late: 0.92, auto: 0.9 }[s.q])); }
   closePlay(b) { const B = this.ball, P = this.play; if (!P) return false; if (B.mode === 'throw' && P.thrB === b) return true; if (B.mode === 'held' && B.hold && P.cover?.[b] === B.hold) return true; return false; }
-  score(r) { r.done = true; r.u = 4; r.act = 'home'; r.at = this.t; r.tS = this.t; this.emit('run', { pid: r.pid }); }
+  score(r) { r.done = true; r.u = 4; r.act = 'home'; r.at = this.t; r.tS = this.t; r.ann = false; this.annRuns(); }
+  // 得分要等確定才宣布：球還在空中、或再抓一個封殺／打者就會讓第三出局使得分無效時，先不喊
+  annRuns() {
+    const P = this.play; if (!P || !this.runners.some((r) => r.ann === false)) return; if (P.kind === 'bip') { if (!P.landed && !P.airOut) return; const need = 3 - this.gs.outs - P.outs.length, open = this.runners.filter((r) => !r.out && !r.done && (r.isB ? r.u < 0.999 : this.forced(r) && r.u < r.from + 0.999)).length; if (open >= need) return; }
+    for (const r of this.runners) if (r.ann === false) { r.ann = true; this.emit('run', { pid: r.pid, close: P.thrB === 4 || P.runB === 4 }); }
+  }
   forced(r) {
     const P = this.play; if (!P || (P.kind !== 'bip' && !P.k3) || P.airOut || r.out) return false; const B = this.runners.find((x) => x.isB); if (!B || B.out || (B.u >= 1 && !r.isB)) { if (r.isB) return r.u < 1; return false; }
     if (r.isB) return r.u < 1;
@@ -654,7 +659,7 @@ export class MatchCore {
   throwArrive() {
     const B = this.ball, P = this.play, rc = B.rc;
     const ok = !B.bad && hypot(rc.x - B.b[0], rc.z - B.b[2]) < 2.2;
-    if (ok || (B.bad && this.rng.chance(0.35))) { rc.x = lerp(rc.x, B.b[0], 0.6); rc.z = lerp(rc.z, B.b[2], 0.6); rc.act = 'catch'; rc.at = this.t; this.hold(rc); this.emit('recv', { pos: rc.pos, base: P.thrB }); if (P.thrB === -2 && this.ctl.mode === 'team' && this.gs.fld === this.ctl.side) { P.uf = rc; P.moved = true; } if (P.thrB === -1) P.relay = P.cutTo; return; }
+    if (ok || (B.bad && this.rng.chance(0.35))) { rc.x = lerp(rc.x, B.b[0], 0.6); rc.z = lerp(rc.z, B.b[2], 0.6); rc.act = 'catch'; rc.at = this.t; this.hold(rc); this.emit('recv', { pos: rc.pos, base: P.thrB }); if (P.thrB >= 1 && P.thrB <= 3 && P.kind !== 'pick') { const r = this.runners.find((x) => !x.out && !x.done && Math.abs(x.u - P.thrB) < 0.04 && (x.isB ? 0 : x.from) < P.thrB && !x.sf); if (r) { r.sf = P.thrB; this.emit('safe', { pid: r.pid, base: P.thrB }); } } if (P.thrB === -2 && this.ctl.mode === 'team' && this.gs.fld === this.ctl.side) { P.uf = rc; P.moved = true; } if (P.thrB === -1) P.relay = P.cutTo; return; }
     // 傳球失誤：球繼續滾
     const dx = B.b[0] - B.a[0], dz = B.b[2] - B.a[2], d = hypot(dx, dz) || 1, v = 9; B.path = integrate(this.F, [B.b[0], 0.6, B.b[2]], [(dx / d) * v, 1, (dz / d) * v], { bounced: true }); B.path.ev.fair = true; B.path.ev.dead = B.path.ev.dead?.why === 'stand' ? B.path.ev.dead : null; B.mode = 'path'; B.t0 = this.t; P.landed = true; P.kind = P.kind === 'bip' ? 'bip' : 'loose'; if (!P.path) P.path = B.path; rc.miss = this.t + 0.4;
     if (!P.errBy) { P.errBy = B.by.pid; P.errT = this.t; P.errThr = true; this.emit('error', { pid: B.by.pid, pos: B.by.pos, thr: true }); }
@@ -748,12 +753,13 @@ export class MatchCore {
       if (P.kind === 'pick' && P.third && !outN) { const bk = []; for (let i = 2; i >= 0; i--) if (gs.bases[i]) bk.push({ from: i + 1, to: i + 2 }); gs.running({ adv: bk, bk: true }); this.poN = 0; this.emit('balk', {}); }
       else if (P.wp) { if (adv.length) gs.running({ adv, wp: P.wp === 'wp', pb: P.wp === 'pb' }); this.emit('wpend', { out: outN, adv: adv.filter((a) => !a.out).length, kind: P.wp }); }
       else if (adv.length) { gs.running({ adv, sb: sb.length ? sb : null, cs: cs.length ? cs : null }); this.emit(cs.length ? 'cs' : P.kind === 'pick' && outN ? 'pickout' : sb.length ? 'sb' : 'adv', { pid: (cs[0] ?? sb[0]), base: P.steal }); }
-      else this.emit('noadv', { kind: P.kind });
+      else { if (P.kind === 'pick' && !P.third) this.emit('safe', { pid: this.runners[0]?.pid, base: this.runners.find((r) => r.lead0)?.from || 1 }); this.emit('noadv', { kind: P.kind }); }
       this.play = null; for (const k in this.f) this.f[k].role = 'idle';
       const o = gs.checkOver(); this.set('post'); this.wait = this.fast ? 0.15 : 1.3; this.next = o ? 'over' : gs.halfOver() ? 'half' : P.afterK ? 'batter' : 'pitch'; if (this.next === 'pitch') this.syncRunners(); return;
     }
     const forceEnd = three && last && (last.how === 'force' || (last.from === 0 && (last.how === 'air' || last.how === 'iff' || br.u < 1)));
     for (const r of this.runners) { if (r.out) adv.push({ from: r.from, out: true }); else { const to = r.done ? 4 : Math.max(r.from, Math.round(r.u)); if (to > r.from || r.isB) adv.push({ from: r.from, to: r.isB ? Math.max(1, to) : to, noRun: to === 4 && three && (forceEnd || (r.tS ?? 1e9) > last.t) }); } }
+    for (const r of this.runners) if (r.ann !== true && !r.out) { const a = adv.find((x) => x.from === (r.isB ? 0 : r.from) && x.to === 4); r.ann = null; if (a && !a.noRun) { r.ann = true; this.emit('run', { pid: r.pid, close: P.thrB === 4 }); } }
     const runs = adv.filter((a) => a.to === 4 && !a.noRun).length, bo = P.outs.find((o) => o.isB || o.from === 0), others = P.outs.filter((o) => o.from > 0), by = P.cb?.pid ?? null;
     let code, err = null, dp = outN >= 2, note = '';
     const to = br.out ? 0 : Math.max(1, Math.round(br.u)), infld = P.cb && INF.includes(P.cb.pos), errB = P.errBy && !P.errThr && P.errT;

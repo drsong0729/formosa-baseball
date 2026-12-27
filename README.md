@@ -31,11 +31,32 @@ python3 -m http.server 8000
 | `js/view/` | 3D 畫面、人物動作、球場、重播鏡頭 |
 | `js/ui/` | 選單、轉播介面、操作 |
 | `js/audio/` | 音效、音樂與應援播放 |
+| `js/save.js`、`js/cloud.js` | 本機存檔與雲端同步 |
+| `js/achieve.js` | 成就與個人紀錄 |
 | `audio/` | 音訊檔 |
 
-## 存檔
+## 帳號與存檔
 
-進度存在瀏覽器裡，有三個欄位。換裝置或清除瀏覽資料前，請先到「設定」匯出存檔。
+- **一日球迷**：沒有登入也能玩全部模式，存檔、紀錄與成就只存在這台裝置的瀏覽器。
+- **Google 登入**：存檔、紀錄與成就會同步到雲端，換裝置登入同一個帳號就能接著玩。
+- 每個帳號經營一支球團，在「設定」可以重選球隊，球團紀錄會重新計算。
+- 生涯模式最多 8 位球員，加入哪一隊由選秀、交易與自由球員市場決定。
+
+### 開啟 Google 登入
+
+`js/firebase-config.js` 預設是空的，沒填之前只能用一日球迷身分遊玩。設定步驟：
+
+1. 在 [Firebase 主控台](https://console.firebase.google.com/) 建立專案，新增一個「網頁」應用程式。
+2. Authentication → 登入方式 → 啟用 Google。
+3. Authentication → 設定 → 授權網域，加入遊戲的網址，例如 `你的帳號.github.io`。
+4. 建立 Firestore 資料庫，把 `firestore.rules` 的內容貼到「規則」並發布。
+5. 把網頁應用程式的 `apiKey`、`authDomain`、`projectId`、`appId` 填進 `js/firebase-config.js`。
+
+`apiKey` 是公開的識別碼，可以放在網頁裡；資料由 `firestore.rules` 保護，每位玩家只能讀寫自己的存檔。
+
+## 進階數據
+
+打者有 OPS+、ISO、BABIP、BIP%、RC、wOBA、wRC+ 等，投手有 ERA+、FIP、WHIP、LOB%、K/9、BB% 等。算法採國際通用的公開公式，聯盟平均用遊戲裡當季的實際成績，沒有球場校正。程式在 `js/league/adv.js`。
 
 ## 第三方授權
 
@@ -44,4 +65,4 @@ python3 -m http.server 8000
 - [Barlow Condensed](https://github.com/jpt/barlow)（SIL OFL 1.1）
 - [Chiron GoRound TC](https://github.com/chiron-fonts/chiron-go-round-tc)（SIL OFL 1.1，已裁切字集）
 
-授權全文在 `licenses/`。
+授權全文在 `licenses/`。英文裁判喊聲以語音合成模型 [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M)（Apache-2.0）製作。

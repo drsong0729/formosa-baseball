@@ -72,7 +72,7 @@ export function aiTradeTick(L, rng) {
   if (L.mode === 'career' && me && c) {
     const want = c.reqTrade != null, p = want ? 0.5 : c.trust < 22 ? 0.03 : 0.004;
     if (rng.chance(p * hot)) {
-      const opts = [0, 1, 2, 3, 4, 5].filter((t) => t !== me.team && (c.reqTrade == null || c.reqTrade < 0 || t === c.reqTrade));
+      const opts = [0, 1, 2, 3, 4, 5].filter((t) => t !== me.team);
       for (const t of rng.shuffle(opts)) {
         const v = value(me), cand = teamPlayers(L, t).filter((q) => Math.abs(value(q) - v) < v * 0.3 + 12 && depthOk(L, me.team, [me.id], [q.id]) && depthOk(L, t, [q.id], [me.id])).sort(by((q) => needFactor(L, me.team, q)));
         if (cand[0]) { const from = me.team; execTrade(L, from, t, [me.id], [cand[0].id]); c.reqTrade = null; c.trust = 50; c.traded = { from, to: t, y: L.year, d: L.day, for: cand[0].name }; break; }

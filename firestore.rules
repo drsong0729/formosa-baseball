@@ -1,0 +1,17 @@
+rules_version = '2';
+// 全島開打！雲端存檔：每位 Google 玩家只能讀寫自己的文件
+service cloud.firestore {
+  match /databases/{db}/documents {
+    match /users/{uid}/d/{doc} {
+      function own() {
+        return request.auth != null
+          && request.auth.uid == uid
+          && request.auth.token.firebase.sign_in_provider == 'google.com';
+      }
+      allow get, list, delete: if own();
+      allow create, update: if own()
+        && (doc == 'acct' || doc.matches('sv-(gm|c[1-8]|x[0-9]{1,2})-[0-9]'))
+        && request.resource.data.size() <= 6;
+    }
+  }
+}

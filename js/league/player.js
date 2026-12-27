@@ -163,7 +163,7 @@ export function createPlayer(rng, o = {}) {
   return p;
 }
 export const newBat = () => ({ g: 0, pa: 0, ab: 0, h: 0, d: 0, t: 0, hr: 0, r: 0, rbi: 0, bb: 0, so: 0, sb: 0, cs: 0, hbp: 0, sf: 0, sh: 0, gdp: 0 });
-export const newPit = () => ({ g: 0, gs: 0, w: 0, l: 0, sv: 0, hld: 0, o: 0, bf: 0, h: 0, hr: 0, r: 0, er: 0, bb: 0, so: 0, np: 0, hbp: 0, qs: 0, cg: 0, sho: 0, topv: 0 });
+export const newPit = () => ({ g: 0, gs: 0, w: 0, l: 0, sv: 0, hld: 0, o: 0, bf: 0, h: 0, hr: 0, r: 0, er: 0, bb: 0, so: 0, np: 0, hbp: 0, qs: 0, cg: 0, sho: 0, topv: 0, ab: 0, d: 0, t: 0, sf: 0, sb: 0, cs: 0 });
 export const newFld = () => ({ po: 0, a: 0, e: 0, dp: 0, hi: 0, pos: {} });
 export function resetSeason(p) { p.b = newBat(); p.p = p.pos === 'P' ? newPit() : null; p.f = newFld(); }
 

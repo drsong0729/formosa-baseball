@@ -46,12 +46,12 @@ export class GameState {
     pb.bf++; bb.pa++;
     const hit = code === '1B' || code === '2B' || code === '3B' || code === 'HR';
     const noAB = code === 'BB' || code === 'IBB' || code === 'HBP' || code === 'SF' || code === 'SH';
-    if (!noAB) bb.ab++;
-    if (hit) { bb.h++; pb.h++; this.H[bs]++; if (code === '2B') bb.d++; if (code === '3B') bb.t++; if (code === 'HR') { bb.hr++; pb.hr++; } }
+    if (!noAB) { bb.ab++; pb.ab++; }
+    if (hit) { bb.h++; pb.h++; this.H[bs]++; if (code === '2B') { bb.d++; pb.d++; } if (code === '3B') { bb.t++; pb.t++; } if (code === 'HR') { bb.hr++; pb.hr++; } }
     if (code === 'BB' || code === 'IBB') { bb.bb++; pb.bb++; }
     if (code === 'HBP') { bb.hbp++; pb.hbp++; }
     if (code === 'K') { bb.so++; pb.so++; }
-    if (code === 'SF') bb.sf++;
+    if (code === 'SF') { bb.sf++; pb.sf++; }
     if (code === 'SH') bb.sh++;
     if (code === 'GDP') bb.gdp++;
     if (err) { this.E[fs]++; this.bx(err).f.e++; }
@@ -69,8 +69,8 @@ export class GameState {
   }
   // 非打席事件：盜壘、暴投等
   running({ adv, sb = null, cs = null, wp = false, pb = false, by = null, bk = false }) {
-    if (sb) for (const x of [].concat(sb)) this.bx(x).b.sb++;
-    if (cs) for (const x of [].concat(cs)) this.bx(x).b.cs++;
+    const pq = this.bx(this.pitcher()).p; if (sb) for (const x of [].concat(sb)) { this.bx(x).b.sb++; pq.sb++; }
+    if (cs) for (const x of [].concat(cs)) { this.bx(x).b.cs++; pq.cs++; }
     if (by) this.bx(by).f.a++;
     if (pb) for (const a of adv) { const q = this.bases[a.from - 1]; if (q && a.to >= 4) q.ue = true; }
     const r = this._move(adv, { code: bk ? 'BK' : pb ? 'PB' : wp ? 'WP' : sb ? 'SB' : 'CS', pid: null });

@@ -4,6 +4,7 @@ import { TEAMS, POS_N } from '../data.js';
 import { ovr, value, fairSalary, agePlayer, resetSeason, career, isP, createPlayer } from './player.js';
 import { rngOf, leagueAvg, news, dirty, teamPlayers, refreshTeam, makeSchedule, blankRec, standings, money, freeNum, settleMonths, autoRoster } from './league.js';
 import { seasonWar, legacy, AW_N } from './awards.js';
+import { envOf, seasonTotals } from './adv.js';
 import { coachFromPlayer, coachOffseason } from './staff.js';
 import { runCamp } from './training.js';
 import { trimRosters, tooFew, tune } from './draft.js';
@@ -14,12 +15,13 @@ const pack = (o) => { const r = {}; for (const k in o) { const v = o[k]; if (typ
 export function archive(L) {
   const lg = leagueAvg(L), rk = standings(L);
   L.prevRank = rk.map((r) => r.t); if (L.post?.champ != null) L.prevRank = [L.post.champ, ...L.prevRank.filter((t) => t !== L.post.champ)];
+  (L.env ||= {})[L.year] = Object.fromEntries(Object.entries(envOf(...seasonTotals(L))).map(([k, v]) => [k, +v.toFixed(4)])); // 當季聯盟環境，之後算歷年 OPS+、wRC+、FIP 用
   for (const id in L.players) {
     const p = L.players[id]; if (p.team < 0) continue;
     const w = Math.round(seasonWar(L, p, lg) * 10) / 10, o = ovr(p);
     p.pk ||= {}; for (const k in p.r) p.pk[k] = Math.max(p.pk[k] || 0, p.r[k]);
     if (p.b.g || (p.p && p.p.g)) {
-      p.hist.push({ y: L.year, t: p.team, o, w, b: p.b.pa ? pack(p.b) : undefined, p: p.p && p.p.o ? pack(p.p) : undefined, f: pack({ e: p.f.e, dp: p.f.dp, hi: p.f.hi }) });
+      p.hist.push({ y: L.year, t: p.team, o, w, b: p.b.pa ? pack(p.b) : undefined, p: p.p && p.p.o ? pack(p.p) : undefined, f: pack({ e: p.f.e, dp: p.f.dp, hi: p.f.hi, po: p.f.po, a: p.f.a }) });
       p.war = Math.round(((p.war || 0) + w) * 10) / 10; (p.tw ||= {})[p.team] = Math.round(((p.tw[p.team] || 0) + w) * 10) / 10;
     } else p.hist.push({ y: L.year, t: p.team, o, w: 0 });
     (p.ty ||= {})[p.team] = (p.ty[p.team] || 0) + 1; p.years++;
