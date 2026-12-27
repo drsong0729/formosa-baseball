@@ -61,7 +61,7 @@ export class Match {
     if (t === 'batter') this.po = [];
     if (t === 'iff') h.tick('內野高飛必死球，打者出局，跑者可留在原壘', ft, 2.4); if (t === 'clockv') { h.call('投球逾時', 'red', 1.4, '判一壞球'); h.score(); } if (t === 'balk') { h.call('投手犯規', 'red', 1.6, '第三次牽制沒抓到，跑者各進一個壘'); h.score(); }
     if (t === 'slide' && d.user) { h.tick({ perf: d.k === 'head' ? '完美撲壘！' : '完美滑壘！', good: '滑壘時機不錯', early: '太早滑了，速度掉下來', late: '太晚滑，來不及閃' }[d.q], bt, 1.3); } if (t === 'slideNo') h.tick('靠近壘包再滑', bt, 0.9); if (t === 'tagmiss') h.call('閃過觸殺！', 'k', 1.2, d.slide ? '滑壘成功' : '');
-    if (t === 'half' && gs.tb) h.tick(`延長賽突破僵局制：無人出局，${this.get(gs.bases[1].pid).name}站上二壘`, bt, 3.4);
+    if (t === 'half' && gs.tb && gs.bases[1] && !gs.outs) h.tick(`延長賽突破僵局制：無人出局，${this.get(gs.bases[1].pid).name}站上二壘`, bt, 3.4);
     if (t === 'over') this.end();
   }
   tiredHint() { const c = this.core, gs = c.gs, p = this.get(gs.pitcher()); if (this.th === p.id || tired(p, gs.pitches()) < 0.42) return; this.th = p.id; this.after(1.8, () => this.hud.tick(`${p.name}體力下滑，按暫停可以換投`, this.hud.T[gs.fld], 3)); }

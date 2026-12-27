@@ -4,7 +4,7 @@ import { Chibi, batGeo, toon, BAT_C, outlineMat } from './chibi.js';
 import * as A from './anim.js';
 import { styleOf } from './style.js';
 import { clamp, lerp, damp } from '../util.js';
-import { pathPos, BASES, RUBBER } from '../match/field.js';
+import { pathPos, BASES, RUBBER, moundY } from '../match/field.js';
 
 export const CS = 1.2; // 人物放大倍率
 const angLerp = (a, b, k) => { let d = b - a; d = Math.atan2(Math.sin(d), Math.cos(d)); return a + d * k; };
@@ -48,11 +48,14 @@ export class Cast {
     const C = this.core, S = C.state, use = new Set(), ball = C.ball, bp = this.v3.set(ball.x, ball.y, ball.z), live = S === 'windup' || S === 'flight' || S === 'inplay';
     // 守備員
     for (const pos in C.f) {
-      const f = C.f[pos], a = this.make(f.pid, pos === 'C' ? 'catcher' : 'player'); use.add(a); a.role = 'field'; this.gone.delete(a); if (!a.vis) { a.show(true); a.setPos(f.x, f.z, f.face); a.pl.play('stand', { blend: 0.001 }); } a.gear('field'); a.y = damp(a.y, Math.hypot(f.x, f.z - RUBBER) < 1.3 ? 0.22 : 0, 9, dt); a.setPos(f.x, f.z, f.face, 1 - Math.exp(-22 * dt)); a.r = angLerp(a.r, f.face, 1 - Math.exp(-14 * dt)); a.pl.mir = 1; const sp = Math.hypot(f.vx, f.vz), t = C.t - f.at; let fn = null, tl = 9;
+      const f = C.f[pos], a = this.make(f.pid, pos === 'C' ? 'catcher' : 'player'); use.add(a); a.role = 'field'; this.gone.delete(a); if (!a.vis) { a.show(true); a.setPos(f.x, f.z, f.face); a.pl.play('stand', { blend: 0.001 }); } a.gear('field'); const pit = a.pl.name === 'pitch'; a.y = damp(a.y, moundY(f.x, f.z + (pit ? a.ch.pose[5] * CS : 0)), 14, dt); a.setPos(f.x, f.z, f.face, 1 - Math.exp(-22 * dt)); a.r = angLerp(a.r, f.face, 1 - Math.exp(-14 * dt)); a.pl.mir = 1; const sp = Math.hypot(f.vx, f.vz), t = C.t - f.at; let fn = null, tl = 9;
       if (pos === 'P' && (f.act === 'windup' || (f.act === 'follow' && t < 1.5 * C.windT && S !== 'inplay') || (f.act === 'follow' && t < 0.5))) { const u = f.act === 'windup' ? t / C.windT : 1 + t / C.windT, clip = A.pitchClip(a.sty.t, C.windT < 1.3); a.pl.mir = f.lefty ? -1 : 1; if (a.pl.name !== 'pitch') a.pl.play('pitch', { blend: 0.2 }); fn = (o) => clip(clamp(u, 0, 3), o); a.r = angLerp(a.r, 0, 0.3); }
+      else if (pos === 'P' && pit && (a.x = f.x, a.z = f.z, a.pl.unshift(a.ch.pose[5]), false)) void 0;
+      else if (f.act === 'rosin') { a.pl.mir = f.lefty ? -1 : 1; a.pl.play('r' + (C.ros?.ph || 'drop'), { blend: 0.12, restart: false }); }
+      else if (pos === 'C' && (S === 'windup' || S === 'flight')) { a.pl.play('crouch', { blend: 0.12 }); a.r = angLerp(a.r, Math.PI, 0.3); }
       else if (S === 'inplay' && ball.mode === 'path' && f.ic && (f.act === 'run' || f.act === 'ready') && (tl = f.ic.t - (C.t - ball.t0)) < (f.ic.y > 1.15 && f.ic.air ? 0.62 : 0.3) && tl > -0.15 && Math.hypot(f.x - f.ic.x, f.z - f.ic.z) < 1.5) { a.pl.play(f.ic.y > 1.15 && f.ic.air ? 'await' : 'getlow', { blend: 0.16 }); a.r = angLerp(a.r, Math.atan2(ball.x - f.x, ball.z - f.z), 0.25); }
       else if (f.act === 'run' && sp > 0.5) { a.pl.speed = sp; a.pl.play(sp < 2.4 ? 'walk' : 'run', { blend: 0.12 }); }
-      else if (f.act === 'throw') { const n = pos === 'C' ? 'cthrow' : 'throw'; a.pl.mir = f.lefty ? -1 : 1; if (a.pl.name !== n || t < a.pl.t - 0.3) a.pl.play(n, { t: Math.max(0, t), blend: 0.08, restart: true }); }
+      else if (f.act === 'throw' && t < 0.8) { const n = pos === 'C' ? 'cthrow' : 'throw'; a.pl.mir = f.lefty ? -1 : 1; if (a.pl.name !== n || t < a.pl.t - 0.3) a.pl.play(n, { t: Math.max(0, t), blend: 0.08, restart: true }); }
       else if (f.act === 'catch' && t < 0.7) { const hi = ball.y > 1.9; if (a.pl.name !== 'catch' && a.pl.name !== 'catchhi') a.pl.play(hi ? 'catchhi' : 'catch', { t, blend: 0.05 }); }
       else if ((f.act === 'scoop' || f.act === 'dive' || f.act === 'fumble') && t < (f.act === 'dive' ? 1.3 : 0.6)) a.pl.play(f.act, { t, blend: 0.05 });
       else if (pos === 'C') { a.pl.play(f.act === 'receive' && t < 0.8 ? 'receive' : S === 'over' ? 'stand' : 'crouch'); }

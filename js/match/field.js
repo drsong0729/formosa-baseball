@@ -4,6 +4,8 @@ import { clamp, lerp, rad } from '../util.js';
 export const BD = 27.43, D = BD / Math.SQRT2; // 壘間距離與對角分量
 export const BASES = [[0, 0], [D, -D], [0, -2 * D], [-D, -D], [0, 0]];
 export const RUBBER = -18.44;
+// 投手丘高度（與地面模型同一顆球面）
+export const moundY = (x, z) => { const d = x * x + (z - RUBBER) * (z - RUBBER); return d > 5.5 ? 0 : Math.max(0, Math.sqrt(73.96 - d) - 8.36); };
 export const PLATE_Z = -0.25;           // 進壘點判定平面
 export const ZONE = { hw: 0.27, y0: 0.52, y1: 1.22 };
 export const BALL_R = 0.045;
@@ -51,7 +53,7 @@ export class Field {
   // 是否超出界外牆（進看台）
   beyondFoul(x, z) {
     const th = angOf(x, z);
-    if (Math.abs(th) <= 45) return false;
+    if (Math.abs(th) <= 45) return false; if (Math.abs(th) < 47) return Math.hypot(x, z) > this.fence(Math.sign(th) * 45); // 緊貼邊線的窄帶也是可接球的界外區
     const P = this.side.poly; let inside = false;
     // 界外區多邊形：右外野標竿 → 一壘側 → 本壘後 → 三壘側 → 左外野標竿 → 本壘
     const V = [[0, -0.01], ...P];
@@ -68,7 +70,7 @@ export class Field {
   clampIn(x, z, m = 0.8) { // 野手活動範圍限制
     const th = angOf(x, z), r = Math.hypot(x, z);
     if (Math.abs(th) <= 45) { const f = this.fence(th) - m; if (r > f) return [(x * f) / r, (z * f) / r]; return [x, z]; }
-    if (this.beyondFoul(x * 1.04, z * 1.04)) { let k = 1; for (let i = 0; i < 12 && this.beyondFoul(x * k * 1.04, z * k * 1.04); i++) k -= 0.03; return [x * k, z * k]; }
+    if (this.beyondFoul(x * 1.04, z * 1.04)) { let k = 0.55, hi = 1; for (let i = 0; i < 11; i++) { const q = (k + hi) / 2; if (this.beyondFoul(x * q * 1.04, z * q * 1.04)) hi = q; else k = q; } return [x * k, z * k]; }
     return [x, z];
   }
 }
