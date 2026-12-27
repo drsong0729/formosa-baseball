@@ -30,4 +30,4 @@ export const sal = (v) => ntd(v) + '/月';
 export { esc, avgOf, eraOf, ipOf, pct3, inkOn, ntd, TEAMS, POS_N, POS_S, PITCHES, ovr, grade, isP, obp, slg, whip, era, kmh, ROLE_N };
 export const baseN = ['', '一壘', '二壘', '三壘', '本壘'];
 export const cnNum = (n) => ['零', '一', '二', '三', '四', '五', '六', '七', '八', '九', '十', '十一', '十二', '十三', '十四', '十五'][n] ?? String(n);
-export const CODE = { K: '三振', BB: '四壞保送', IBB: '故意四壞', HBP: '觸身保送', '1B': '一壘安打', '2B': '二壘安打', '3B': '三壘安打', HR: '全壘打', GO: '滾地出局', FO: '飛球出局', LO: '平飛出局', PO: '內野高飛', GDP: '雙殺打', FC: '野手選擇', E: '失誤上壘', SF: '高飛犧牲打', SH: '犧牲短打', SB: '盜壘成功', CS: '盜壘失敗', WP: '暴投', BK: '投手犯規' };
+export const CODE = { K: '三振', BB: '四壞保送', IBB: '故意四壞', HBP: '觸身保送', PB: '捕逸', '1B': '一壘安打', '2B': '二壘安打', '3B': '三壘安打', HR: '全壘打', GO: '滾地出局', FO: '飛球出局', LO: '平飛出局', PO: '內野高飛', GDP: '雙殺打', FC: '野手選擇', E: '失誤上壘', SF: '高飛犧牲打', SH: '犧牲短打', SB: '盜壘成功', CS: '盜壘失敗', WP: '暴投', BK: '投手犯規' };

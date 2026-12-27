@@ -95,3 +95,5 @@
 @media (prefers-reduced-motion:reduce){.wipe.go{display:none}.rpl.in span{animation:none}}
 
 .ib.fsb svg{width:1.35em;height:1.35em;fill:none}
+
+.c-base{width:8em;height:8em}.c-base .main{right:0;bottom:0;width:7em;height:7em;font-size:1.2em;background:#1E7A46;line-height:1.1}.c-base .main small{display:block;font-size:.66em;font-weight:800;opacity:.9}.c-base .main.on{background:#FFC72C;color:#0E1B2C}

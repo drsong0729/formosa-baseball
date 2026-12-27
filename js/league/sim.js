@@ -140,7 +140,7 @@ export function simSteal(gs, rng) {
 }
 
 // 換投決策。回傳新投手 pid 或 null
-export function pitchingDecision(gs, side, rng, { inningStart = false } = {}) {
+export function pitchingDecision(gs, side, rng, { inningStart = false, force = false } = {}) {
   const sd = gs.sides[side], pid = gs.pit[side], p = gs.P(pid), bx = gs.bx(pid).p;
   const pen = sd.pen.map((x) => gs.P(x)).filter((x) => x && x.inj <= 0 && (x.fat < 62 || gs.playoff && x.fat < 80));
   if (!pen.length) return null;
@@ -158,7 +158,7 @@ export function pitchingDecision(gs, side, rng, { inningStart = false } = {}) {
     else if (bx.r >= 3) out = true;
     else if (inningStart && inn >= last && lead > 0 && lead <= 3 && pid !== sd.cl) out = true;
   }
-  if (!out) return null;
+  if (!out && !force) return null;
   const val = (x) => ovr(x) - x.fat * 0.25;
   const avail = pen.filter((x) => x.role !== 'SP' || pen.length < 3 || inn > last);
   const L = (avail.length ? avail : pen).sort((a, b) => val(b) - val(a));

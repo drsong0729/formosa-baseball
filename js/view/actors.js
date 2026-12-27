@@ -34,6 +34,13 @@ export class LooseBat {
   hide() { this.g.visible = false; this.on = false; }
 }
 
+// 出局跑者走回休息室的路線：先離開到界外，再沿著場邊走，要到對側就從本壘後方繞，不穿過場內
+function outWay(x, z, d) {
+  const W = [], sd = Math.sign(d.x) || 1, r = Math.hypot(x, z); let s = Math.abs(x) < 3 ? sd : Math.sign(x);
+  if (r > 9) { if (z < -27 || (Math.abs(x) < 13 && z < -16)) { s = Math.abs(x) < 9 ? sd : s; W.push([s * 25.5, -29]); } const L = (Math.abs(x) - z) / 2; W.push([s * (Math.min(L, 22) + 6), -Math.min(L, 22) + 6]); }
+  else if (Math.abs(x) < 6 && z < 1) W.push([s * 4.6, 2.2]);
+  if (s !== sd) W.push([s * 8.5, 8], [0, 9.6], [sd * 8.5, 8]); W.push([d.x, d.z]); return W;
+}
 export class Cast {
   constructor(scene, core, { get, colors, texK = 0.5, outline = true, shadow = false, det = 1 }) { Object.assign(this, { scene, core, get, texK, outline, shadow, det }); this.map = new Map(); this.sides = core.gs.sides; this.bat = new LooseBat(scene); this.gone = new Map(); this.v3 = new THREE.Vector3(); void colors; }
   teamOf(pid) { const p = this.get(pid); return p.team; }
@@ -50,6 +57,7 @@ export class Cast {
     for (const pos in C.f) {
       const f = C.f[pos], a = this.make(f.pid, pos === 'C' ? 'catcher' : 'player'); use.add(a); a.role = 'field'; this.gone.delete(a); if (!a.vis) { a.show(true); a.setPos(f.x, f.z, f.face); a.pl.play('stand', { blend: 0.001 }); } a.gear('field'); const pit = a.pl.name === 'pitch'; a.y = damp(a.y, moundY(f.x, f.z + (pit ? a.ch.pose[5] * CS : 0)), 14, dt); a.setPos(f.x, f.z, f.face, 1 - Math.exp(-22 * dt)); a.r = angLerp(a.r, f.face, 1 - Math.exp(-14 * dt)); a.pl.mir = 1; const sp = Math.hypot(f.vx, f.vz), t = C.t - f.at; let fn = null, tl = 9;
       if (pos === 'P' && (f.act === 'windup' || (f.act === 'follow' && t < 1.5 * C.windT && S !== 'inplay') || (f.act === 'follow' && t < 0.5))) { const u = f.act === 'windup' ? t / C.windT : 1 + t / C.windT, clip = A.pitchClip(a.sty.t, C.windT < 1.3); a.pl.mir = f.lefty ? -1 : 1; if (a.pl.name !== 'pitch') a.pl.play('pitch', { blend: 0.2 }); fn = (o) => clip(clamp(u, 0, 3), o); a.r = angLerp(a.r, 0, 0.3); }
+      else if (a.pl.name === 'dive' && f.act !== 'dive' && (a.x = f.x, a.z = f.z, a.pl.unshift(a.ch.pose[5]), false)) void 0;
       else if (pos === 'P' && pit && (a.x = f.x, a.z = f.z, a.pl.unshift(a.ch.pose[5]), false)) void 0;
       else if (f.act === 'rosin') { a.pl.mir = f.lefty ? -1 : 1; a.pl.play('r' + (C.ros?.ph || 'drop'), { blend: 0.12, restart: false }); }
       else if (pos === 'C' && (S === 'windup' || S === 'flight')) { a.pl.play('crouch', { blend: 0.12 }); a.r = angLerp(a.r, Math.PI, 0.3); }
@@ -57,7 +65,7 @@ export class Cast {
       else if (f.act === 'run' && sp > 0.5) { a.pl.speed = sp; a.pl.play(sp < 2.4 ? 'walk' : 'run', { blend: 0.12 }); }
       else if (f.act === 'throw' && t < 0.8) { const n = pos === 'C' ? 'cthrow' : 'throw'; a.pl.mir = f.lefty ? -1 : 1; if (a.pl.name !== n || t < a.pl.t - 0.3) a.pl.play(n, { t: Math.max(0, t), blend: 0.08, restart: true }); }
       else if (f.act === 'catch' && t < 0.7) { const hi = ball.y > 1.9; if (a.pl.name !== 'catch' && a.pl.name !== 'catchhi') a.pl.play(hi ? 'catchhi' : 'catch', { t, blend: 0.05 }); }
-      else if ((f.act === 'scoop' || f.act === 'dive' || f.act === 'fumble') && t < (f.act === 'dive' ? 1.3 : 0.6)) a.pl.play(f.act, { t, blend: 0.05 });
+      else if ((f.act === 'scoop' || f.act === 'dive' || f.act === 'fumble') && t < (f.act === 'dive' ? 1.5 : 0.6)) a.pl.play(f.act, { t, blend: 0.05 });
       else if (pos === 'C') { a.pl.play(f.act === 'receive' && t < 0.8 ? 'receive' : S === 'over' ? 'stand' : 'crouch'); }
       else if (pos === 'P') { a.pl.mir = f.lefty ? -1 : 1; const wind = !C.gs.bases.some(Boolean); a.pl.play(S === 'ready' ? (C.st < 0.7 ? 'psign' : 'pset') : S === 'between' && C.st > 0.4 && ball.mode !== 'throw' ? 'psign' : live ? 'ready' : 'hands', { blend: 0.3, arg: { S: a.sty.t, wind } }); a.r = angLerp(a.r, 0, 0.2); }
       else a.pl.play(S === 'windup' || S === 'flight' || S === 'inplay' ? (pos.endsWith('F') ? 'readyof' : 'ready') : 'hands', { blend: 0.25 });
@@ -77,6 +85,7 @@ export class Cast {
         if (B.act === 'swing') { const u = (C.t - B.at) / B.th; const hit = [0.17, B.hit[1] / CS, Math.abs(B.hit[0] - B.x) / CS]; if (a.pl.name !== 'swing') a.pl.play('swing', { blend: 0.05 }); const uu = u < 1 ? u : 1 + ((u - 1) * B.th) / 0.15; fn = (o) => A.swingPose(clamp(uu, 0, 4), hit, o, B.kind, a.sty.b); }
         else if (B.act === 'bunt') { a.pl.play('bunt', { blend: 0.12 }); }
         else if (B.act === 'hurt') a.pl.play('hurt', { blend: 0.05 });
+        else if (B.act === 'dodge' && C.t - B.at < 0.95) a.pl.play('dodge', { blend: 0.05 });
         else if (S === 'post' && C.next === 'batter' && !free) { a.pl.play('sad', { blend: 0.3 }); }
         else if (away > 0.15 && S !== 'flight' && !(S === 'windup' && C.st > 0.35)) { a.pl.mir = 1; a.goTo(B.x, B.z, away > 2.4 ? 5.5 : 2.5, dt); a.rt = 0; }
         else if (S === 'windup' && C.st > C.windT * 0.5) { const u = clamp((C.st - C.windT * 0.5) / (C.windT * 0.5), 0, 1); if (a.pl.name !== 'load') a.pl.play('load', { blend: 0.2 }); fn = (o) => A.loadPose(a.sty.b, u, o); }
@@ -90,7 +99,7 @@ export class Cast {
     // 跑者
     for (const r of C.runners) {
       if (r.isB && stay) continue; if (r.out && C.t - (r.at || 0) > 1.1) continue; if (r.done && C.t - (r.tS ?? r.at) > 1.6) continue; const a = this.make(r.pid); this.gone.delete(a); a.y = 0; use.add(a); a.role = 'run'; let u = r.u; if ((S === 'ready' || S === 'between') && !r.isB) { r.vl = damp(r.vl || 0, S === 'ready' ? r.lead : 0.1, 2.2, dt); u = r.from + r.vl / 27.43; } else if (S === 'post' && !r.isB && r.act === 'lead') { r.vl = damp(r.vl ?? r.lead, 0, 2.5, dt); u = r.from + (r.vl || 0) / 27.43; } else r.vl = r.lead;
-      let [x, z] = pathPos(Math.min(4, u), r.act === 'run' && r.goal > Math.ceil(u) ? 1.4 : 0); if (r.isB) { const k = clamp(r.u * 7, 0, 1), bx = B.x, bz = B.z; x = lerp(bx, x, k); z = lerp(bz, z, k); } if (!a.vis) { a.show(true); a.side = B?.side; a.setPos(x, z, 0); }
+      let [x, z] = pathPos(Math.min(4, u), r.act === 'run' && r.goal > Math.ceil(u) ? 1.4 : 0); if (r.isB) { const k = clamp(r.u * 7, 0, 1), bx = B.x, bz = B.z; x = lerp(bx, x, k); z = lerp(bz, z, k); } if (!a.vis) { a.show(true); a.side = B?.side; a.setPos(x, z, r.isB ? 0 : Math.atan2(-x, -14 - z)); }
       const swinging = r.isB && r.delay > 0; if (r.isB && r.trot && r.delay > 0) { /* 全壘打：看著球飛 */ }
       if (r.isB && !swinging && a.gm === 'bat') { this.bat.toss(a.ch.bat, B.m, a.look.bat, r.trot); a.gear('run'); } else if (!r.isB) a.gear('run');
       const v = r.trot ? 4.4 : r.v; if (r.trot && !(r.delay > 0) && !r.out) { r.u = Math.min(4, r.u + (dt * C.speed * 4.6) / 27.43); if (r.u >= 4 && !r.done) { r.done = true; r.tS = C.t; r.at = C.t; } } else if (r.trot && r.delay > 0) r.delay -= dt;
@@ -103,8 +112,8 @@ export class Cast {
     this.bat.update(dt); if (S === 'between') this.bat.hide();
     // 出局、得分、被換下的人走回休息室，不會憑空消失
     for (const [k, a] of this.map) if (!use.has(a) && a.vis && !a.keep && typeof k === 'string' && !k.startsWith('x_')) {
-      let g = this.gone.get(a); const d = this.dugPos?.(C.gs.sides[0].team === a.ch.o.team ? 0 : 1); if (!g && (a.role === 'bat' || a.role === 'run') && d && !this.quiet) { g = { t: 0 }; this.gone.set(a, g); }
-      if (!g || g.t > 6 || this.quiet) { this.gone.delete(a); a.show(false); a.role = null; a.gm = null; continue; } g.t += dt; a.pl.mir = 1; const far = a.goTo(d.x, Math.max(d.z, 1.5), a.gm === 'bat' ? 2.6 : 4.3, dt); a.update(dt, { bat: a.gm === 'bat' }); a.ch.lx *= 0.9; a.ch.ly *= 0.9; if (far) g.t = 9;
+      let g = this.gone.get(a); const d = this.dugPos?.(C.gs.sides[0].team === a.ch.o.team ? 0 : 1); if (!g && (a.role === 'bat' || a.role === 'run') && d && !this.quiet) { g = { t: 0, w: outWay(a.x, a.z, d) }; this.gone.set(a, g); }
+      if (!g || g.t > 17 || this.quiet) { this.gone.delete(a); a.show(false); a.role = null; a.gm = null; continue; } g.t += dt; a.pl.mir = 1; const wp = g.w[0], sp = a.gm === 'bat' ? 3 : 5; let far = false; if (g.w.length > 1) { const dx = wp[0] - a.x, dz = wp[1] - a.z, l = Math.hypot(dx, dz); if (l < 1.2) g.w.shift(); else a.goTo(a.x + (dx / l) * 9, a.z + (dz / l) * 9, sp, dt); } else far = a.goTo(wp[0], wp[1], sp, dt); a.update(dt, { bat: a.gm === 'bat' }); a.ch.lx *= 0.9; a.ch.ly *= 0.9; if (far) g.t = 9;
     }
     this.apart(use, dt);
   }

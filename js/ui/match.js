@@ -1,7 +1,7 @@
 // 比賽導演：載入、開場演出、操作模式、單人快轉、重播、暫停與換人、賽後演出
 import { MatchCore } from '../match/core.js';
 import { Match3D } from '../view/match3d.js';
-import { preGame, postGame } from '../view/cine.js';
+import { preGame, postGame, brawl } from '../view/cine.js';
 import { Hud } from './hud.js';
 import { Controls } from './controls.js';
 import { device } from './device.js';
@@ -13,6 +13,8 @@ import { modal, toast, confirmBox } from './kit.js';
 import { esc, nm, ov, logo, cvl, cnNum, CODE, isP, eraS, avg, baseN } from './fmt.js';
 
 const NULLA = { load: async () => {}, beat: () => null, update() {}, ev() {}, scene() {}, sfx() {}, voice() {}, dispose() {}, duck() {} };
+const wpTip = (x) => (x < 4.5 ? '球就在捕手旁邊，硬跑很危險' : x < 8 ? '球滾開一小段，硬跑風險不小' : x < 12 ? '球滾遠了，可以拚拚看' : '球滾得很遠，快進壘！');
+const gsBat = (c) => c.gs.bat === c.ctl.side;
 export class Match {
   constructor(o) { Object.assign(this, o); this.tq = []; this.ws = 1; this.on = false; this.pace = this.opt.pace || 'full'; this.used = false; }
   async run(progress = () => {}) {
@@ -28,12 +30,12 @@ export class Match {
     for (let i = this.tq.length - 1; i >= 0; i--) { const q = this.tq[i]; q.t -= dt; if (q.t <= 0) { this.tq.splice(i, 1); q.fn(); } } this.ctrl.update(dt); if (!v.cine && !this.hold && !v.replay) { c.speed = this.speed(); c.update(dt); } v.frame(dt, this.au.beat()); if (this.on) { this.modes(); this.hud.frame(dt); this.au.update(dt); }
   };
   after(t, fn) { this.tq.push({ t, fn }); } sleep(t) { return new Promise((r) => this.after(t, r)); }
-  speed() { const c = this.core, m = this.hud.mode; return m === 'bat' || m === 'pitch' || m === 'callp' || m === 'field' ? 1 : m === 'run' ? this.slow() : this.ws; }
-  slow() { const c = this.core, s = c.slideCand(); if (s && s.hot && s.rem < 7.2) return 0.5; return c.cmdRunners().some((r) => r.sl && !r.sl.end && c.closePlay(r.sl.b)) ? 0.55 : 1; }
+  speed() { const c = this.core, m = this.hud.mode; return m === 'base' || m === 'bat' || m === 'pitch' || m === 'callp' || m === 'field' ? 1 : m === 'run' ? this.slow() : this.ws; }
+  slow() { const c = this.core, s = c.slideCand(); if (c.play?.ask && c.t - c.play.t0 < 1) return 0.42; if (s && s.hot && s.rem < 7.2) return 0.5; return c.cmdRunners().some((r) => r.sl && !r.sl.end && c.closePlay(r.sl.b)) ? 0.55 : 1; }
   modes() {
     const c = this.core, v = this.view, S = c.state, h = this.hud; let m = 'watch'; if (v.cine || v.replay || this.cut) m = 'cine'; else if (this.sim) m = 'sim';
-    else if (S === 'inplay') { if (c.play && c.play.kind !== 'hr') { const uf = Object.values(c.f).some((f) => c.isUserF(f)); if (uf) m = c.play.kind === 'bip' || c.play.kind === 'loose' || c.play.userSteal || c.ball.hold && c.isUserF(c.ball.hold) ? 'field' : 'watch'; else if (c.userRun() || c.myRunner()) m = 'run'; } } else if (S !== 'post' || c.next === 'pitch') { if (c.userBat()) m = 'bat'; else if (c.userPitch()) m = 'pitch'; else if (c.userCall()) m = 'callp'; }
-    const rot = v.lastV === 't'; if (m === 'field' && rot !== h.rot) { h.rot = rot; if (h.mode === 'field') h.setMode('field', true); } if (m !== h.mode) { h.rot = rot; h.setMode(m); if (m === 'run') this.tut(); const st = c.play?.steal; if (m === 'field' && st) h.root.querySelector(`.c-fld [data-v="${st}"]`)?.classList.add('hot'); }
+    else if (S === 'inplay') { if (c.play && c.play.kind !== 'hr') { const uf = Object.values(c.f).some((f) => c.isUserF(f)); if (uf) m = c.play.kind === 'bip' || c.play.kind === 'loose' || c.play.userSteal || c.ball.hold && c.isUserF(c.ball.hold) ? 'field' : 'watch'; else if (c.userRun() || c.myRunner()) m = 'run'; } } else if (S !== 'post' || c.next === 'pitch') { if (c.userBat()) m = 'bat'; else if (c.userPitch()) m = 'pitch'; else if (c.userCall()) m = 'callp'; else if (this.ctl.mode === 'solo' && gsBat(c) && h.myBase()) m = 'base'; }
+    const rot = v.lastV === 't'; if (m === 'field' && rot !== h.rot) { h.rot = rot; if (h.mode === 'field') h.setMode('field', true); } if (m !== h.mode) { h.rot = rot; h.setMode(m); if (m === 'run' || m === 'base') this.tut(); const st = c.play?.steal; if (m === 'field' && st) h.root.querySelector(`.c-fld [data-v="${st}"]`)?.classList.add('hot'); }
     const sp = this.ctl.mode !== 'team' || m === 'watch'; if (this.spV !== sp) { this.spV = sp; h.e.sp.hidden = !sp; }
   }
   async cine(fn, info = {}) { const h = this.hud; h.setMode('cine'); h.skip(true, '略過'); await new Promise((r) => { this.cn = fn(this.view, info, { cap: (x) => { h.cap(x, this.info); if (x) this.au.scene('cap', x); }, sfx: (n) => this.au.voice(n), done: r }); }); this.cn = null; h.skip(false); h.cap(null); h.e.cap.innerHTML = ''; }
@@ -41,13 +43,14 @@ export class Match {
   act(k, d) {
     if (k === 'lower') return fill(this.hudRoot); if (k === 'ui') return this.au.sfx('tick'); if (k === 'skip') { if (this.cn) this.cn.skip(); else if (this.cutD) this.cutD(); else if (this.view.replay) this.view.endReplay(); else if (this.sim) this.fast = true; return; }
     if (k === 'tap') { if (this.view.replay) this.view.endReplay(); else if (this.cutD) this.cutD(); return; } if (k === 'pause') return this.pause(); if (k === 'speed' || k === 'ff') { this.ws = this.ws >= 4 ? 1 : this.ws * 2; this.hud.e.sp.innerHTML = `<span class="num">${this.ws}x</span>`; this.hud.e.sp.classList.toggle('on', this.ws > 1); this.au.sfx('tick'); }
+    if (k === 'stealTip') { this.hud.tick(this.core.state === 'windup' ? '起跑！' : '投手抬腿就起跑，再按一次取消', this.hud.T[this.core.gs.bat], 1.8); return; }
     if (k === 'device' && this.core.state !== 'wait') toast(d === 'touch' ? '切換為觸控操作' : '切換為滑鼠鍵盤操作');
   }
   // ── 事件 → 畫面文字 ─────────────────────────
   ev(t, d) {
     const h = this.hud, c = this.core, gs = c.gs, T = h.T, bt = T[gs.bat], ft = T[gs.fld]; if (this.sim && t !== 'over') return;
     if (t === 'half') { h.score(); h.tick(`${gs.inn}局${gs.half ? '下' : '上'}　${TEAMS[bt].full}進攻`, bt, 2.6); this.newP = true; }
-    if (t === 'batter') { h.newPA(); h.score(); if (this.newP) { this.newP = false; h.pitcher(2.2, gs.used[gs.fld].length > 1 ? '後援投手' : '先發投手'); this.after(2.3, () => { if (c.state !== 'inplay') h.batter(2.6); }); } else h.batter(2.4); this.tut(); }
+    if (t === 'batter') { h.newPA(); h.score(); if (this.newP) { this.newP = false; h.pitcher(2.2, gs.used[gs.fld].length > 1 ? '後援投手' : '先發投手'); this.after(2.3, () => { if (c.state === 'between' || c.state === 'ready') h.batter(2.6); }); } else h.batter(2.4); this.tut(); }
     if (t === 'windup') h.hideLower(); if (t === 'pitcher') { h.score(); this.newP = true; h.tick(`${TEAMS[T[d.side]].nick}更換投手：${this.get(d.pid).name}`, T[d.side], 2.6); if (this.ctl.mode === 'solo' && d.old === this.ctl.pid) { this.out = true; h.call('退場休息', 'sm', 1.8, '教練換投，今天的工作結束了'); } }
     if (t === 'strike') { h.pitch(d.v ?? c.pitch.v, d.t || c.pitch.t); if (d.drop) h.call('不死三振！', 'k', 1.5, '捕手沒接住，打者可以跑一壘'); else if (d.k) h.call('三振！', 'k', 1.5, d.how === 'look' ? '站著不動' : d.how === 'bunt' ? '兩好球後觸擊失敗' : '揮棒落空'); else h.call(d.how === 'look' ? '好球' : d.tip ? '擦棒被捕' : '揮空', 'sm', 0.8); h.score(d.k && !d.drop ? gs.outs + 1 : null); h.zone(); }
     if (t === 'ball') { h.pitch(d.v, d.t); h.call(d.bb ? '四壞保送' : '壞球', 'sm', d.bb ? 1.4 : 0.7); h.score(); h.zone(); if (gs.b === 3 && gs.s === 2) h.tick('滿球數', -1, 1.4); }
@@ -55,7 +58,8 @@ export class Match {
     if (t === 'swing' && d.user && d.res !== 'fair') { const e = d.te, y = d.dy; this.after(0.3, () => { const a = Math.abs(e) < 0.022 ? '' : e < 0 ? '揮早了' : '揮晚了', b = Math.abs(y) < 0.05 ? '' : y > 0 ? '球在棒子上方' : '球在棒子下方'; const s = a || b; if (s) h.tick(a && b ? `${a}，${b}` : s, bt, 1.3); }); }
     if (t === 'dryswing') h.tick('等投手出手再揮棒', bt, 1.2); if (t === 'meterEnd') h.call(d.q < 0.3 ? '完美控球' : d.q < 0.6 ? '控球不錯' : d.q < 1 ? '稍微偏掉' : '控球失準', 'sm', 0.6);
     if (t === 'out') { const n = d.how === 'air' ? (d.dive ? '美技接殺！' : '接殺') : d.how === 'tag' ? '觸殺出局' : d.how === 'double' ? '回壘不及' : d.how === 'iff' ? '內野高飛必死' : '出局'; (this.po ||= []).push(`${this.get(d.pid).name}${{ air: '被接殺', tag: '被觸殺', double: '回壘不及', iff: '高飛必死' }[d.how] || (d.base === 1 ? '一壘封殺' : `${baseN[d.base]}封殺`)}`); h.call(n, d.dive ? 'k' : 'red', 1, d.base && d.how !== 'air' ? baseN[d.base] : ''); h.score(d.n); if (d.dive) this.hi = 1; } if (t === 'field' && d.dive) { this.hi = 1; h.call('美技攔截！', 'k', 0.9); }
-    if (t === 'error') h.call('失誤', 'red', 1.1, this.get(d.pid).name); if (t === 'wp') h.call('暴投', 'red', 1.1); if (t === 'hbp') h.call('觸身球', 'red', 1.3); if (t === 'stealGo' && gs.fld === this.ctl.side) h.tick('跑者起跑！', bt, 1); if (t === 'sb') { h.call('盜壘成功！', 'k', 1.3); h.score(); } if (t === 'cs' || t === 'pickout') this.after(0.8, () => this.replay('base', { base: d.base }, true)); if (t === 'cs') { h.call('阻殺！', 'red', 1.3, '盜壘失敗'); h.score(); } if (t === 'pickout') { h.call('牽制出局！', 'red', 1.3); h.score(); } if (t === 'run') { h.call('得分！', 'k', 0.9); }
+    if (t === 'error') h.call('失誤', 'red', 1.1, this.get(d.pid).name); if (t === 'wp' || t === 'pb') { h.call(t === 'wp' ? '暴投！' : '捕逸！', 'red', 1.7, d.ask ? wpTip(d.far - (d.from === 3 ? 2.5 : 0)) : t === 'wp' ? '捕手沒攔下來' : '捕手漏接'); if (d.ask) this.after(0.05, () => h.root.querySelector('.c-run .main')?.classList.add('hot')); } if (t === 'wpend') { h.score(); if (d.out) h.call('進壘失敗！', 'red', 1.3, '被傳殺出局'); else if (d.adv) h.call('進壘成功', 'k', 1.1); }
+    if (t === 'brush') h.call('近身球', 'sm', 1, d.n >= 3 ? '打者瞪了投手一眼' : ''); if (t === 'eject') h.call('驅逐出場！', 'red', 2, `${this.get(d.pid).name} 在警告後又投出觸身球`); if (t === 'brawl') this.fightSoon(d); if (t === 'hbp') h.call('觸身球', 'red', 1.3); if (t === 'stealGo' && gs.fld === this.ctl.side) h.tick('跑者起跑！', bt, 1); if (t === 'sb') { h.call('盜壘成功！', 'k', 1.3); h.score(); } if (t === 'cs' || t === 'pickout') this.after(0.8, () => this.replay('base', { base: d.base }, true)); if (t === 'cs') { h.call('阻殺！', 'red', 1.3, '盜壘失敗'); h.score(); } if (t === 'pickout') { h.call('牽制出局！', 'red', 1.3); h.score(); } if (t === 'run') { h.call('得分！', 'k', 0.9); }
     if (t === 'hr') { const n = d.runs === 4 ? '滿貫全壘打！' : '全壘打！'; this.after(Math.max(0.2, d.t - 0.25), () => h.call(n, 'big', 2.6, `${Math.round(d.dist)} 公尺　初速 ${Math.round(d.ev * 3.6)} km/h`)); if (this.rlv()) { this.after(d.t + 1.9, () => { c.wait = Math.max(c.wait, c.st + 5.2); this.replay('hr', { pid: d.pid, t: d.t }, true); }); } this.hrP = d.pid; }
     if (t === 'play') { const k = d.code; h.score(); if (/^[123]B$/.test(k) && !this.tch) h.call({ '1B': '安打！', '2B': '二壘安打！', '3B': '三壘安打！' }[k], 'k', 1.3, d.ev.runs ? `${d.ev.rbi} 分打點` : ''); if (d.ev.po >= 2) h.call(d.ev.po >= 3 ? '三殺！' : '雙殺！', 'red', 1.7, (this.po || []).join('、')); if (k === 'IBB') h.call('故意四壞', 'sm', 1.4); if (k === 'SF') h.call('高飛犧牲打', 'k', 1.3, '得分'); if (k === 'SH') h.call('犧牲短打成功', 'sm', 1.2); this.po = []; const outs = this.view.marks.filter((m) => m.k === 'out'), inf = { code: k, pid: d.pid }, big = !!this.hi || d.ev.runs > 0 || d.ev.po >= 2 || outs.some((o) => o.base === 4); if (/^[123]B$/.test(k) || (k === 'HR' && !this.hrP)) this.after(1.05, () => this.replay('hit', inf, big || k !== '1B')); else if (outs.length && /^(GO|FO|LO|PO|GDP|FC|SF|SH|E)$/.test(k)) this.after(1.05, () => this.replay('out', inf, big)); this.hi = 0; if (d.ev.runs) this.after(1.4, () => h.tick(`${TEAMS[T[0]].nick} ${gs.score[0]}：${gs.score[1]} ${TEAMS[T[1]].nick}`, bt, 2)); if (this.ctl.mode === 'team' && this.ctl.side === gs.fld) this.tiredHint(); }
     if (t === 'batter') this.po = [];
@@ -65,9 +69,15 @@ export class Match {
     if (t === 'over') this.end();
   }
   tiredHint() { const c = this.core, gs = c.gs, p = this.get(gs.pitcher()); if (this.th === p.id || tired(p, gs.pitches()) < 0.42) return; this.th = p.id; this.after(1.8, () => this.hud.tick(`${p.name}體力下滑，按暫停可以換投`, this.hud.T[gs.fld], 3)); }
+  // 大場面：等這球判定完，再切進雙方清空板凳的畫面
+  fightSoon(d) {
+    const go = () => { const c = this.core, v = this.view; if (!this.on || this.sim) { c.fight = null; c.warn = true; return; } if (v.cine || v.replay || this.cut || this.hold || !['post', 'between', 'ready'].includes(c.state) || c.meter) { this.after(0.3, go); return; } this.hold = true; const bt = TEAMS[this.hud.T[1 - d.by]], ft = TEAMS[this.hud.T[d.by]]; this.hud.hideLower(); this.au.ev('brawl', d);
+      this.cine(brawl, { ...d, names: { bat: this.get(d.bat).name, pit: this.get(d.pit).name, bt: bt.nick, ft: ft.nick } }).then(() => { this.hold = false; c.fight = null; c.warn = true; if (!this.on) return; this.au.scene('play'); this.hud.tick('主審警告雙方，再有觸身球投手將被驅逐', -1, 3); if (c.state === 'post') c.wait = Math.min(c.wait, c.st + 0.6); }); };
+    this.after(1.25, go);
+  }
   tut() { // 操作提示：每種模式只出現兩次
-    const c = this.core, h = this.hud, t = device.kind === 'touch', k = this.hud.mode === 'run' ? 'run' : c.userBat() ? 'bat' : c.userPitch() ? 'pit' : c.userCall() ? 'cal' : this.ctl.mode === 'solo' && c.gs.fld === this.ctl.side && this.view.tpf() ? 'fld' : null; if (!k) return; this.tu ||= {}; const n = (this.tu[k] = (this.tu[k] || 0) + 1); if (n > 2 || this.opt.hints === false) return;
-    const M = { bat: t ? '在畫面左側拖曳移動打擊點，球到本壘前按「揮棒」' : '滑鼠移動打擊點，左鍵揮棒、右鍵強振、C 巧打、B 短打', pit: t ? '選球種、拖曳瞄準，按「投球」後在圓圈縮到綠色時再按一次' : '數字鍵選球種、滑鼠瞄準，左鍵開始，圓圈變綠時再點一次', run: t ? '跑者接近壘包、按鈕亮起時按「滑壘」，可以閃過觸殺' : '跑者接近壘包、按鈕亮起時按空白鍵滑壘，X 是撲壘', cal: t ? '你是捕手：選球種與位置，按「配球」' : '你是捕手：數字鍵選球種、滑鼠選位置，左鍵配球', fld: t ? '左側搖桿移動，接到球後按壘包傳球，按「傳球」給最近的隊友' : 'WASD 移動，數字鍵 1～4 傳往各壘，E 傳給最近的隊友，空白鍵撲接' }; const e = document.createElement('div'); e.className = 'hint'; e.textContent = M[k]; h.root.append(e); this.after(5.2, () => e.remove());
+    const c = this.core, h = this.hud, t = device.kind === 'touch', k = this.hud.mode === 'run' ? 'run' : this.hud.mode === 'base' ? 'bse' : c.userBat() ? 'bat' : c.userPitch() ? 'pit' : c.userCall() ? 'cal' : this.ctl.mode === 'solo' && c.gs.fld === this.ctl.side && this.view.tpf() ? 'fld' : null; if (!k) return; this.tu ||= {}; const n = (this.tu[k] = (this.tu[k] || 0) + 1); if (n > 2 || this.opt.hints === false) return;
+    const M = { bat: t ? '在畫面左側拖曳移動打擊點，球到本壘前按「揮棒」' : '滑鼠移動打擊點，左鍵揮棒、右鍵強振、C 巧打、B 短打', pit: t ? '選球種、拖曳瞄準，按「投球」後在圓圈縮到綠色時再按一次' : '數字鍵選球種、滑鼠瞄準，左鍵開始，圓圈變綠時再點一次', run: t ? '跑者接近壘包、按鈕亮起時按「滑壘」，可以閃過觸殺' : '跑者接近壘包、按鈕亮起時按空白鍵滑壘，X 是撲壘', bse: t ? '你在壘上：按「盜壘」，投手抬腿就會起跑' : '你在壘上：按空白鍵盜壘，投手抬腿就會起跑', cal: t ? '你是捕手：選球種與位置，按「配球」' : '你是捕手：數字鍵選球種、滑鼠選位置，左鍵配球', fld: t ? '左側搖桿移動，接到球後按壘包傳球，按「傳球」給最近的隊友' : 'WASD 移動，數字鍵 1～4 傳往各壘，E 傳給最近的隊友，空白鍵撲接' }; document.querySelectorAll('.hint').forEach((x) => x.remove()); const e = document.createElement('div'); e.className = 'hint'; e.textContent = M[k]; h.root.append(e); this.after(5.2, () => e.remove());
   }
   // 重播：轉場 → 多機位剪接 → 轉場回到現場
   rlv() { const o = this.opt.replay; return o === false || o === 0 ? 0 : o === 1 ? 1 : 2; }

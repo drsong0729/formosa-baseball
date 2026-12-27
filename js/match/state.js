@@ -68,12 +68,13 @@ export class GameState {
     return ev;
   }
   // 非打席事件：盜壘、暴投等
-  running({ adv, sb = null, cs = null, wp = false, by = null, bk = false }) {
+  running({ adv, sb = null, cs = null, wp = false, pb = false, by = null, bk = false }) {
     if (sb) for (const x of [].concat(sb)) this.bx(x).b.sb++;
     if (cs) for (const x of [].concat(cs)) this.bx(x).b.cs++;
     if (by) this.bx(by).f.a++;
-    const r = this._move(adv, { code: bk ? 'BK' : wp ? 'WP' : sb ? 'SB' : 'CS', pid: null });
-    this.events.push({ inn: this.inn, half: this.half, pid: [].concat(sb || cs || [null])[0], code: bk ? 'BK' : wp ? 'WP' : cs ? 'CS' : 'SB', runs: r.runs.length, outs: this.outs, score: [...this.score], rbi: 0, pit: this.pitcher() });
+    if (pb) for (const a of adv) { const q = this.bases[a.from - 1]; if (q && a.to >= 4) q.ue = true; }
+    const r = this._move(adv, { code: bk ? 'BK' : pb ? 'PB' : wp ? 'WP' : sb ? 'SB' : 'CS', pid: null });
+    this.events.push({ inn: this.inn, half: this.half, pid: [].concat(sb || cs || [null])[0], code: bk ? 'BK' : pb ? 'PB' : wp ? 'WP' : cs ? 'CS' : 'SB', runs: r.runs.length, outs: this.outs, score: [...this.score], rbi: 0, pit: this.pitcher() });
     return r;
   }
   _move(adv, { code, err, pid }) {
