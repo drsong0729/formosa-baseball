@@ -44,7 +44,7 @@ python3 -m http.server 8000
 
 ### 開啟 Google 登入
 
-`js/firebase-config.js` 預設是空的，沒填之前只能用一日球迷身分遊玩。設定步驟：
+這個專案已經接好 Firebase 專案 `formosa-baseball`。如果要換成自己的專案，或改放到別的網址，步驟如下；`js/firebase-config.js` 四個值留空就會關閉 Google 登入。
 
 1. 在 [Firebase 主控台](https://console.firebase.google.com/) 建立專案，新增一個「網頁」應用程式。
 2. Authentication → 登入方式 → 啟用 Google。
