@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<title>全島開打！</title>
+<meta name="claude:search" content="全島開打！是一款 3D 職業棒球網頁遊戲，有六支原創球隊、十座臺灣球場、選秀、交易、訓練、頒獎、名人堂與退休背號。可以創造自己的球員打完整個生涯，也可以經營並操作整支球隊，電腦與手機都能玩。">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0E1B2C">
+<link rel="stylesheet" href="css/ui.css">
+<link rel="stylesheet" href="css/hud.css">
+<style>#boot{position:fixed;inset:0;z-index:99;background:#fff;color:#0E1B2C;display:grid;place-items:center;text-align:center;font-weight:800}#boot b{display:block;font-size:2.4em;font-weight:900;line-height:1.3}#boot i{display:block;width:180px;height:8px;border-radius:4px;margin:16px auto 0;background:#EEF2F5;overflow:hidden;position:relative}#boot i::after{content:"";position:absolute;inset:0 60% 0 0;background:#D8232A;border-radius:4px;animation:bt 1.1s infinite alternate ease-in-out}@keyframes bt{to{left:60%;right:0}}</style>
+</head>
+<body>
+<canvas id="cv"></canvas>
+<div id="ui"></div>
+<div id="hud" class="hud" hidden></div>
+<div id="modal"></div>
+<div id="toast" role="status" aria-live="polite"></div>
+<div id="boot"><div><b>全島開打！</b><p>球場準備中</p><i></i></div></div>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

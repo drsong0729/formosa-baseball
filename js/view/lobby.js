@@ -1,0 +1,26 @@
+// 大廳與標題的即時 3D 背景：真實球場＋站在場上的球員
+import * as THREE from '../vendor/three.module.min.js';
+import { Stadium, SKY } from './stadium.js'; import { Crowd } from './crowd.js'; import { Field } from '../match/field.js'; import { Actor } from './actors.js'; import { styleOf } from './style.js'; import { shared } from './chibi.js'; import { renderer } from './match3d.js'; import { path } from './cine.js';
+import { PARKS } from '../data.js'; import { rad, lerp, clamp } from '../util.js';
+
+const FLY = [[[96, 46, 66], [0, 2, -40]], [[-20, 40, 92], [0, 0, -36]], [[-104, 46, 30], [0, 2, -44]], [[-96, 52, -96], [0, 4, -46]], [[20, 58, -170], [0, 6, -44]], [[116, 52, -84], [0, 4, -46]], [[96, 46, 66], [0, 2, -40]]], FLYD = [[[40, 20, 20], [0, 1, -40]], [[-40, 22, 22], [0, 1, -40]], [[-64, 26, -50], [0, 4, -24]], [[0, 22, -100], [0, 6, -8]], [[64, 26, -50], [0, 4, -24]], [[40, 20, 20], [0, 1, -40]]];
+export class Lobby {
+  constructor(canvas, q = 1) { this.cv = canvas; this.q = q; this.on = false; this.t = 0; this.cam = new THREE.PerspectiveCamera(30, 1, 0.3, 1700); this.key = ''; this.acts = []; }
+  async show({ park = 0, time = 'dusk', home = 0, away = 1, mode = 'stand', actors = [], fill = 0.35 }) {
+    const key = [park, time, home, away].join(); this.mode = mode; if (key !== this.key) { this.clear(); this.key = key; const r = (this.r = renderer(this.cv, this.q)); r.shadowMap.enabled = false; const pk = PARKS[park], F = new Field(pk), S = SKY[pk.roof === 'dome' ? 'dome' : time], sc = (this.sc = new THREE.Scene()); await new Promise((q) => setTimeout(q, 0)); this.st = new Stadium(pk, F, { time, q: this.q, home, away, retired: [] }); sc.add(this.st.g); sc.fog = new THREE.Fog(S.fog, 200, 900); sc.background = new THREE.Color(S.hor); shared.rim.value = S.rim; sc.add(new THREE.HemisphereLight(S.hs, S.hg, S.hi)); const d = new THREE.DirectionalLight(S.sun, S.si); d.position.set(...S.sd).multiplyScalar(90); sc.add(d); const k = new THREE.DirectionalLight('#fff4e4', 0.9); k.position.set(3, 6, 20); sc.add(k); this.crowd = new Crowd(this.st, { home, away, fill, max: this.q ? 1700 : 800, low: true }); this.crowd.setCheer(0.25, 0.1); sc.add(this.crowd.mesh); }
+    this.setActors(actors); this.resize(); this.start();
+  }
+  setActors(L) { for (const a of this.acts) a.dispose(); this.acts = []; if (L.length > 1 && innerWidth / innerHeight < 0.9) L = [L[1]];  const n = L.length; L.forEach((o, i) => { const p = o.p, a = new Actor({ pid: p.id, look: p.look, lefty: p.throws === 'L', kind: o.kind || 'player', team: o.team, home: true, num: p.num ?? '', name: p.name || '', texK: 0.62, outline: true, head: 'cap' }).addTo(this.sc); a.gm = null; a.gear(o.pose === 'practice' || o.pose === 'stance' ? 'bat' : o.glove ? 'field' : 'cap'); a.side = p.bats === 'L' ? 'L' : 'R'; const c = i - (n - 1) / 2; a.setPos(c * 1.75, -20 - Math.abs(c) * 1.1, o.pose === 'practice' ? (p.bats === 'L' ? 0.5 : -0.5) : -c * 0.12); a.idle = o.pose || 'hands'; a.sty = styleOf(p); a.pl.play(a.idle, { blend: 0.01, arg: { S: a.sty.b } }); a.base = o.face ?? 0; a.face(a.base); this.acts.push(a); }); }
+  poke(i = 0) { const a = this.acts[i]; if (!a) return; a.gear('cap'); a.pl.play(['pump', 'wave', 'joy', 'clap'][Math.floor(Math.random() * 4)], { restart: true, blend: 0.12 }); a.face(1, 1.8); a.bk = 1.8; }
+  resize() { if (!this.r) return; const w = innerWidth, h = innerHeight; this.r.setPixelRatio(Math.min(devicePixelRatio || 1, this.q ? 1.5 : 1)); this.r.setSize(w, h, false); this.cam.aspect = w / h; this.port = w / h < 0.9; this.w = w; this.h = h; }
+  start() { if (this.on) return; this.on = true; this.last = 0; const f = (t) => { if (!this.on) return; requestAnimationFrame(f); if (document.hidden || t - this.last < 30) return; const dt = clamp((t - this.last) / 1000, 0, 0.1); this.last = t; this.frame(dt); }; requestAnimationFrame(f); }
+  stop() { this.on = false; }
+  frame(dt) {
+    if (!this.st || !this.sc || !this.r) return; this.t += dt; const c = this.cam, P = this.port; this.st.update(this.t); this.crowd.update(dt, this.t * 1.7);
+    if (this.mode === 'fly') { const K = this.st.time === 'dome' ? FLYD : FLY, u = ((this.t / 52) % 1 + 1) % 1; c.position.set(...path(K.map((k) => k[0]), u)); c.fov = P ? 62 : 46; c.lookAt(...path(K.map((k) => k[1]), u)); c.clearViewOffset(); c.updateProjectionMatrix(); }
+    else { const s = Math.sin(this.t * 0.16) * 0.22, n = this.acts.length, d = P ? 8.4 : n > 1 ? 9.6 : 8; c.fov = 30; c.position.set(Math.sin(s) * d, 1.55, -20 + Math.cos(s) * d); c.lookAt(0, 1.12, -20); const ox = P ? 0 : this.vx ?? 0, oy = P ? this.h * (this.vy ?? 0.17) : -this.h * 0.02; c.setViewOffset(this.w, this.h, ox, oy, this.w, this.h); c.updateProjectionMatrix(); }
+    for (const a of this.acts) { if (a.bk > 0 && (a.bk -= dt) <= 0) { a.gear(a.idle === 'practice' || a.idle === 'stance' ? 'bat' : 'cap'); a.pl.play(a.idle, { blend: 0.25, arg: { S: a.sty?.b } }); } a.update(dt, { bat: !!a.ch.hasBat }); } this.r.render(this.sc, c);
+  }
+  clear() { this.stop(); for (const a of this.acts) a.dispose(); this.acts = []; if (this.sc) { this.crowd?.dispose(); this.st?.dispose(); this.sc.traverse((o) => o.geometry?.dispose?.()); } this.sc = null; this.key = ''; }
+}
+void rad; void lerp;

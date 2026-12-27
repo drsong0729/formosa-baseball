@@ -1,0 +1,215 @@
+// 3D 比賽畫面：場景、鏡頭、打擊與投球輔助圖形、開場與賽後儀式、重播
+import * as THREE from '../vendor/three.module.min.js';
+import { Stadium, SKY } from './stadium.js';
+import { Crowd } from './crowd.js';
+import { Squad } from './squad.js';
+import { Cast, CS, angLerp } from './actors.js';
+import { shared } from './chibi.js';
+import * as A from './anim.js';
+import { plan, planLen, FPS } from './replay.js';
+import { ZONE, PLATE_Z, BASES, RUBBER, D, polar, pathPos } from '../match/field.js';
+import { PITCHES, TEAMS } from '../data.js';
+import { clamp, damp, lerp, smooth, rad, RNG } from '../util.js';
+
+const V3 = THREE.Vector3; const tick = () => new Promise((r) => setTimeout(r, 0));
+export const QUAL = { 0: { px: 1, crowd: 1100, tex: 0.36, out: false, det: 0.62, sh: 0 }, 1: { px: 1.5, crowd: 2600, tex: 0.5, out: true, det: 0.8, sh: 0 }, 2: { px: 2, crowd: 3600, tex: 0.62, out: true, det: 1, sh: 1 } };
+
+// 棒球真實半徑約 3.68 公分；太遠時只保證畫面上看得到的最小尺寸
+const BALL = 0.0368, BALL_PX = 2.2;
+let RDR = null;
+export function renderer(canvas, q) {
+  if (RDR && RDR.domElement === canvas) return RDR; RDR = new THREE.WebGLRenderer({ canvas, antialias: q > 0, powerPreference: 'high-performance' }); RDR.outputColorSpace = THREE.SRGBColorSpace; RDR.shadowMap.enabled = true; RDR.shadowMap.type = THREE.PCFSoftShadowMap; return RDR;
+}
+
+export class Match3D {
+  constructor({ canvas, core, get, time = 'night', q = 1, retired = [], fill = 0.75, playoff = false }) {
+    this.core = core; this.get = get; this.q = q; this.Q = QUAL[q]; this.time = time; this.playoff = playoff; this.fill = fill; this.retired = retired;
+    this.r = renderer(canvas, q); this.r.shadowMap.enabled = !!this.Q.sh; this.scene = new THREE.Scene(); this.cam = new THREE.PerspectiveCamera(32, 16 / 9, 0.3, 1700); this.cp = new V3(0, 30, 60); this.cl = new V3(0, 0, -30); this.fov = 40; this.tp = this.cp.clone(); this.tl = this.cl.clone(); this.tf = 40; this.ck = 6; this.mode = ''; this.shake = 0; this.beat = 0; this.t = 0; this.pxs = Math.min(devicePixelRatio || 1, this.Q.px); this.resize(); this.rng = new RNG(9); this.fx = []; this.marks = []; this.rec = []; this.recOn = true;
+  }
+  async load(prog = () => {}) {
+    const c = this.core, gs = c.gs, [aw, hm] = gs.sides.map((s) => s.team); this.home = hm; this.away = aw; prog(0.05, '整理場地'); await tick();
+    this.st = new Stadium(c.park, c.F, { time: this.time, q: this.q, home: hm, away: aw, retired: this.retired }); this.scene.add(this.st.g); const S = SKY[this.st.time]; this.scene.fog = new THREE.Fog(S.fog, 200, 900); this.scene.background = new THREE.Color(S.hor); shared.rim.value = S.rim;
+    this.scene.add(new THREE.HemisphereLight(S.hs, S.hg, S.hi)); const sun = (this.sun = new THREE.DirectionalLight(S.sun, S.si)); this.sd = new V3(...S.sd).normalize(); sun.position.copy(this.sd).multiplyScalar(90); this.scene.add(sun, sun.target); if (this.Q.sh) { sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.camera.near = 10; sun.shadow.camera.far = 220; sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.03; this.shR = 0; }
+    prog(0.3, '觀眾進場'); await tick(); this.crowd = new Crowd(this.st, { home: hm, away: aw, fill: this.fill, max: this.Q.crowd, playoff: this.playoff, low: this.q < 2 }); this.scene.add(this.crowd.mesh);
+    prog(0.42, '應援團就位'); await tick(); const o = { texK: this.q > 0 ? 0.5 : 0.36, outline: this.Q.out }; this.sq = [new Squad(this.st.stage.R, hm, { girls: this.q ? 8 : 6, ...o }), new Squad(this.st.stage.L, this.playoff ? aw : hm, { girls: this.q ? 6 : 4, band: this.playoff, home: !this.playoff, ...o }), new Squad(this.st.stage.A, aw, { girls: this.playoff ? 0 : this.q ? 5 : 0, home: false, ...o })]; for (const s of this.sq) { this.scene.add(s.g); await tick(); }
+    this.cast = new Cast(this.scene, c, { get: this.get, texK: this.Q.tex, outline: this.Q.out, shadow: !!this.Q.sh, det: this.Q.det }); this.cast.dugPos = (sd) => this.st.dug[sd === 1 ? 'R' : 'L']; const L = this.cast.preload(); for (let i = 0; i < L.length; i++) { this.cast.make(...L[i]); if (i % 3 === 2) { prog(0.5 + (0.4 * i) / L.length, '球員熱身'); await tick(); } }
+    this.crew(); this.overlay(); this.ballM(); prog(0.94, '調整鏡頭'); await tick(); this.bindCore(); this.board(); this.setCam('intro', true); this.r.compile(this.scene, this.cam); prog(1, '完成');
+  }
+  // 裁判、壘上指導教練
+  crew() {
+    const lk = (s, h) => ({ skin: s % 4, hair: h, hc: 0, eye: s, brow: 1, mouth: 1, beard: s === 1 ? 2 : 0, glass: s === 2 ? 1 : 0, black: 0, h: 1.02, w: 1.05, socks: 0, band: 1 }); const U = (k, x, z, r, kind = 'ump', s = 0) => { const a = this.cast.extra('x_u' + k, { look: lk(s, s % 3), kind, team: this.home, home: true, head: 'cap' }); a.keep = true; a.gear('field'); a.setPos(x, z, r); a.hx = x; a.hz = z; a.hr = r; return a; };
+    this.ump = { C: U('C', 0.28, 2.75, Math.PI, 'pump', 0), 1: U(1, 23.4, -25, Math.atan2(-23, 5), 'ump', 1), 2: U(2, -7.5, -46.5, Math.atan2(7, 30), 'ump', 2), 3: U(3, -23.4, -25, Math.atan2(23, 5), 'ump', 3) }; this.uact = {};
+    const ck = (k, x, z, r, t, s) => { const a = this.cast.extra('x_c' + k, { look: { ...lk(s, 1), beard: s % 2 }, kind: 'player', team: t, home: t === this.home, num: 70 + s * 7, name: '', head: 'cap' }); a.keep = true; a.gear('cap'); a.setPos(x, z, r); return a; }; this.coach = { a1: ck('a1', 25.8, -17.2, -1.9, this.away, 1), a3: ck('a3', -25.8, -17.2, 1.9, this.away, 2), h1: ck('h1', 25.8, -17.2, -1.9, this.home, 3), h3: ck('h3', -25.8, -17.2, 1.9, this.home, 4) }; this.sideShow();
+  }
+  sideShow() { const b = this.core.gs.bat; this.coach.a1.show(b === 0); this.coach.a3.show(b === 0); this.coach.h1.show(b === 1); this.coach.h3.show(b === 1); }
+  call(who, name, sec) { const a = this.ump[who]; if (!a) return; this.uact[who] = { n: name, t: sec }; a.pl.play(name, { restart: true, blend: 0.08 }); }
+  // ── 球與輔助圖形 ────────────────────────────
+  ballM() {
+    const cv = document.createElement('canvas'); cv.width = 128; cv.height = 64; const g = cv.getContext('2d'); g.fillStyle = '#FFFFFF'; g.fillRect(0, 0, 128, 64); g.strokeStyle = '#D8232A'; g.lineWidth = 3.4; for (const o of [0, 64]) { g.beginPath(); for (let x = 0; x <= 64; x += 4) { const y = 32 + Math.sin((x / 64) * Math.PI) * (o ? -22 : 22); x ? g.lineTo(x + o, y) : g.moveTo(x + o, y); } g.stroke(); } const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; this.b = new THREE.Mesh(new THREE.SphereGeometry(BALL, 16, 12), new THREE.MeshLambertMaterial({ map: t, emissive: '#ffffff', emissiveIntensity: 0.34 })); this.scene.add(this.b);
+    const n = 18, tg = new THREE.BufferGeometry(); tg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 6), 3)); tg.setAttribute('a', new THREE.BufferAttribute(new Float32Array(Array.from({ length: n * 2 }, (_, i) => 1 - Math.floor(i / 2) / (n - 1))), 1)); const ix = []; for (let i = 0; i < n - 1; i++) { const k = i * 2; ix.push(k, k + 1, k + 2, k + 1, k + 3, k + 2); } tg.setIndex(ix); this.trail = new THREE.Mesh(tg, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { c: { value: new THREE.Color('#ffffff') }, o: { value: 0.5 } }, vertexShader: 'attribute float a; varying float v; void main(){v=a; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: 'varying float v; uniform vec3 c; uniform float o; void main(){gl_FragColor=vec4(c,v*v*o);}' })); this.trail.frustumCulled = false; this.scene.add(this.trail); this.tpts = Array.from({ length: n }, () => new V3()); this.tn = n;
+    this.bsh = new THREE.Mesh(new THREE.CircleGeometry(0.13, 12).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#000', transparent: true, opacity: 0.4, depthWrite: false })); this.scene.add(this.bsh);
+    const rg = new THREE.RingGeometry(0.86, 1, 40).rotateX(-Math.PI / 2); this.land = new THREE.Mesh(rg, new THREE.MeshBasicMaterial({ color: '#FFD21F', transparent: true, opacity: 0.85, depthWrite: false })); this.land.position.y = 0.05; this.land.visible = false; this.scene.add(this.land); this.meR = new THREE.Mesh(new THREE.RingGeometry(0.62, 0.78, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#38E07B', transparent: true, opacity: 0.9, depthWrite: false })); this.meR.position.y = 0.045; this.meR.visible = false; this.scene.add(this.meR);
+    this.dust = []; const dm = new THREE.MeshBasicMaterial({ color: '#C98E66', transparent: true, opacity: 0.5, depthWrite: false }); for (let i = 0; i < 16; i++) { const m = new THREE.Mesh(new THREE.IcosahedronGeometry(0.16, 0), dm.clone()); m.visible = false; this.scene.add(m); this.dust.push({ m, t: 9 }); }
+    const cN = 260, cg = new THREE.PlaneGeometry(0.34, 0.2); this.conf = new THREE.InstancedMesh(cg, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }), cN); this.conf.frustumCulled = false; this.conf.visible = false; this.scene.add(this.conf); this.cfT = 0;
+  }
+  puff(x, z, n = 5, c = '#C98E66') { let k = 0; for (const d of this.dust) if (d.t > 0.7 && k < n) { k++; d.t = 0; d.m.visible = true; d.m.material.color.set(c); d.m.position.set(x + (Math.random() - 0.5) * 0.5, 0.1, z + (Math.random() - 0.5) * 0.5); d.v = [(Math.random() - 0.5) * 2.2, 0.8 + Math.random(), (Math.random() - 0.5) * 2.2]; } }
+  confetti(team, x = 0, z = -30) { const T = TEAMS[team], cs = [T.c1, T.c2, '#FFFFFF', '#FFD21F'].map((c) => new THREE.Color(c)); this.cf = Array.from({ length: this.conf.count }, (_, i) => { this.conf.setColorAt(i, cs[i % 4]); return { x: x + (Math.random() - 0.5) * 60, y: 16 + Math.random() * 22, z: z + (Math.random() - 0.5) * 60, r: Math.random() * 6, s: 1 + Math.random(), p: Math.random() * 6 }; }); this.conf.instanceColor.needsUpdate = true; this.conf.visible = true; this.cfT = 9; }
+  overlay() {
+    const G = (this.ov = new THREE.Group()); G.position.z = PLATE_Z; this.scene.add(G); const lm = (c, o) => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: o, depthTest: false, depthWrite: false }); this.bars = []; const bar = (x, y, w, h, m) => { const q = new THREE.Mesh(new THREE.PlaneGeometry(w, h), m); q.position.set(x, y, 0); q.renderOrder = 20; G.add(q); q.vt = w < h; this.bars.push(q); return q; };
+    const { hw, y0, y1 } = ZONE, W = hw * 2, H = y1 - y0, a = lm('#FFFFFF', 0.9), b = lm('#FFFFFF', 0.34), t = 0.014; this.zm = [a, b]; bar(0, y0, W + t, t, a); bar(0, y1, W + t, t, a); bar(-hw, y0 + H / 2, t, H, a); bar(hw, y0 + H / 2, t, H, a); for (const i of [1, 2]) { bar(-hw + (W * i) / 3, y0 + H / 2, t * 0.6, H, b); bar(0, y0 + (H * i) / 3, W, t * 0.6, b); }
+    // 打擊游標
+    const pc = (this.pci = new THREE.Group()); G.add(pc); const ring = (r0, r1, c, o, seg = 44) => { const m = new THREE.Mesh(new THREE.RingGeometry(r0, r1, seg), lm(c, o)); m.renderOrder = 22; return m; }; this.pciA = ring(0.93, 1, '#FFD21F', 0.95); this.pciB = ring(0.4, 0.46, '#FFD21F', 0.75); const dot = new THREE.Mesh(new THREE.CircleGeometry(0.014, 14), lm('#FFFFFF', 0.95)); dot.renderOrder = 23; pc.add(this.pciA, this.pciB, dot);
+    // 進壘點提示與投球目標
+    this.mark = new THREE.Group(); G.add(this.mark); this.mkO = ring(0.88, 1, '#FF5A4E', 0.95); this.mkI = new THREE.Mesh(new THREE.CircleGeometry(1, 24), lm('#FF5A4E', 0.35)); this.mkI.renderOrder = 21; this.mark.add(this.mkO, this.mkI); this.mark.visible = false;
+    this.tgt = new THREE.Group(); G.add(this.tgt); this.tgA = ring(0.86, 1, '#38E07B', 0.95); this.tgM = ring(0.93, 1, '#FFFFFF', 0.95); this.tgD = new THREE.Mesh(new THREE.CircleGeometry(0.018, 14), lm('#38E07B', 1)); this.tgD.renderOrder = 23; this.tgt.add(this.tgA, this.tgM, this.tgD); this.brk = new THREE.Mesh(new THREE.PlaneGeometry(1, 0.014), lm('#FFFFFF', 0.7)); this.brk.renderOrder = 21; G.add(this.brk); this.last = new THREE.Group(); G.add(this.last); this.ov.visible = false;
+  }
+  showLast() { // 最近進壘點
+    const L = this.last; while (L.children.length) { const c = L.children.pop(); c.geometry.dispose(); c.material.dispose(); L.remove(c); } const r = this.core.recent.slice(-1); const col = { K: '#FFD21F', S: '#FF8A3D', B: '#3FD06C', F: '#FFFFFF', H: '#FF4B6E' }; for (const p of r) { const m = new THREE.Mesh(new THREE.CircleGeometry(0.045, 20), new THREE.MeshBasicMaterial({ color: col[p.r], transparent: true, opacity: 0.95, depthTest: false })); m.position.set(p.x, p.y, 0); m.renderOrder = 24; L.add(m); }
+  }
+  // ── 核心事件 ───────────────────────────────
+  bindCore() {
+    this.off = this.core.on((t, d) => {
+      const c = this.core, gs = c.gs, bt = gs.bat === 1 ? 0 : 1, ft = 1 - bt; // 觀眾 side：0 主 1 客
+      if (t === 'hit' && d.fair !== undefined) this.stamp('hit', { d }); else if (t === 'out' || t === 'field' || t === 'run' || t === 'throw' || t === 'recv' || t === 'land') this.stamp(t, d); if (t === 'pickoff') this.recReset(); if (t === 'play') this.cast.code = d.code; if (t === 'batter') this.cast.code = null;
+      if (t === 'half') { this.sideShow(); this.board(); } if (t === 'batter') { this.board(); this.setCam('auto'); this.last.clear?.(); }
+      if (t === 'windup') this.setCam('pitch'); if (t === 'release') { for (const p of this.tpts) p.set(c.exe.x0, c.exe.y0, RUBBER + 1.6); this.recReset(); }
+      if (t === 'strike') { this.call('C', d.k && !d.drop ? 'uk3' : 'uk', d.k ? 1.6 : 1.1); this.board(); if (d.k && !d.drop) { this.crowd.burst(ft, 2.4); this.st.setRibbon('三振！', gs.sides[gs.fld].team, true); } }
+      if (t === 'ball') { this.board(); } if (t === 'hit') { if (d.fair) { this.shake = d.ev > 40 ? 0.22 : 0.1; this.crowd.burst(bt, 0.8, 0.8); } const L = d.path.ev.land, dead = !d.fair && (d.la <= 12 || c.F.beyondFoul(L.x, L.z) || d.path.ev.hr); this.setCam(dead ? 'pitch' : 'ball'); this.hitD = d; } if (t === 'foul') { this.call('C', 'ufoul', 1.2); this.board(); }
+      if (t === 'land') this.puff(d.x, d.z, 4, c.F.isDirt(d.x, d.z) ? '#C98E66' : '#7FB56A'); if (t === 'out') { const w = d.how === 'air' ? (d.pos === 'LF' || d.pos === '3B' || d.pos === 'SS' ? 3 : d.pos === 'CF' ? 2 : 1) : d.base === 4 ? 'C' : d.base || 1; this.call(w, 'uout', 1.3); this.crowd.burst(ft, 1.4, 0.8); if (d.how !== 'air' && d.base !== 1) { const [x, z] = BASES[(d.base || 0) % 4]; this.puff(x, z, 6); } this.board(gs.outs + (c.play?.outs.length || 0)); if (d.dive) this.hi = 1; }
+      if (t === 'touch') { this.tch = d; } if (t === 'slide') this.after(0.12, () => { const a = this.cast.map.get(d.pid + 'player'); if (a) { this.puff(a.x, a.z, 7); this.after(0.18, () => this.puff(a.x, a.z, 5)); } }); if (t === 'tagmiss') { this.crowd.burst(bt, 2); this.call(c.play?.cover?.[4] === c.ball.hold ? 'C' : 2, 'usafe', 1.2); } if (t === 'run') { this.crowd.burst(bt, 2.6); this.call('C', 'usafe', 1.2); }
+      if (t === 'hr') { this.setCam('hr'); this.crowd.burst(bt, 9); this.call(2, 'uhr', 5); this.st.setBoard({ msg: '全壘打！', sub: `${Math.round(d.dist)} 公尺`, team: gs.sides[gs.bat].team }); this.st.setRibbon('全壘打！！', gs.sides[gs.bat].team, true); this.bdH = 6; this.after(d.t, () => this.confetti(gs.sides[gs.bat === 1 ? 1 : 0].team, 0, -20)); }
+      if (t === 'play') { this.board(); if (/^[123]B$/.test(d.code)) this.crowd.burst(bt, 2.2); if (d.ev.runs && d.code !== 'HR') { this.st.setBoard({ msg: '得分！', team: gs.sides[gs.half].team }); this.bdH = 2.2; } this.moods(d); this.showLast(); } if (t === 'sb') this.crowd.burst(bt, 2); if (t === 'cs') this.crowd.burst(ft, 2);
+      if (t === 'error') this.crowd.burst(bt, 1.6); if (t === 'over') { this.board(); this.crowd.burst(gs.result?.win === 1 ? 0 : 1, 8); }
+    });
+  }
+  moods(d) { const c = this.core, good = /^[123]B$|HR|BB|SF/.test(d.code); const b = this.cast.map.get(d.pid + 'player'); b?.face(good ? 1 : 3, 2.6); for (const k in c.f) { const a = this.cast.fielder(k); a?.face(good ? (d.ev.runs ? 3 : 0) : 1, 2.2); } }
+  board(outs = null) {
+    const gs = this.core.gs, o = gs.batter(), b = this.get(o.pid), p = this.get(gs.pitcher()), bx = gs.box[o.pid]?.b || {}; const h = b.b.h + (bx.h || 0), ab = b.b.ab + (bx.ab || 0), px = gs.box[p.id]?.p || {}; const er = (p.p?.er || 0) + (px.er || 0), ou = (p.p?.o || 0) + (px.o || 0);
+    this.bdD = { line: gs.line, H: gs.H, E: gs.E, score: gs.score, inn: gs.inn, half: gs.half, bat: { num: b.num, name: b.name, avg: ab ? (h / ab).toFixed(3).replace(/^0/, '') : '.---', hr: b.b.hr + (bx.hr || 0), rbi: b.b.rbi + (bx.rbi || 0) }, pit: { num: p.num, name: p.name, np: gs.pitches(), era: ou ? ((er * 27) / ou).toFixed(2) : '0.00' }, b: gs.b, s: gs.s, o: outs ?? gs.outs }; if (!(this.bdH > 0)) this.st.setBoard(this.bdD);
+  }
+  after(sec, fn) { this.fx.push({ t: sec, fn }); }
+
+  // ── 鏡頭 ─────────────────────────────────
+  resize() { const w = innerWidth, h = innerHeight; this.r.setPixelRatio(this.pxs); this.r.setSize(w, h, false); this.cam.aspect = w / h; this.port = w / h < 0.9; this.vw = w; this.vh = h; }
+  fovFor(f, hm = 0.62) { const a = this.cam.aspect, h = Math.tan(rad(f / 2)) * 1.78, need = (h * hm) / a; return (2 * Math.atan(Math.max(Math.tan(rad(f / 2)), need)) * 180) / Math.PI; }
+  setCam(m, cut = false) { if (this.lock && !cut) return; if (this.cine && m !== 'cine') return; const same = this.mode === m; this.mode = m; this.mt = 0; if (cut || !same) this.camFor(m, cut); }
+  look(p, l, f, k = 6, cut = false) { this.tp.set(...p); this.tl.set(...l); this.tf = f; this.ck = k; if (cut) { this.cp.copy(this.tp); this.cl.copy(this.tl); this.fov = f; } }
+  camFor(m, cut) {
+    const c = this.core, P = this.port; if (m === 'auto') m = 'pitch';
+    if (m === 'pitch') {
+      if (c.ctl.mode === 'solo' && this.tpf()) return; if (c.userBat()) { const s = c.bat?.m || -1; this.look([P ? s * 0.16 : -s * 0.1, P ? 2.3 : 2.05, P ? 8.4 : 7.2], [P ? s * 0.2 : -s * 0.05, P ? 1.02 : 1.0, -8], this.fovFor(P ? 22 : 25, P ? 0.56 : 0.42), 9, cut || this.lastV !== 'b'); this.lastV = 'b'; }
+      else if (c.userCall()) { this.look([0, 2.75, P ? 8.4 : 7.6], [0, 0.95, -5], this.fovFor(25, 0.42), 9, cut || this.lastV !== 'c'); this.lastV = 'c'; }
+      else if (c.userPitch()) { const l = this.get(c.gs.pitcher()).throws === 'L' ? -1 : 1; this.look([l * 2.9, 4.3, RUBBER - 25], [l * 0.36, 0.98, 0], this.fovFor(P ? 7.2 : 5.9, P ? 0.3 : 0.5), 9, cut || this.lastV !== 'p'); this.lastV = 'p'; }
+      else { this.look([3.6, 10.2, -112], [0.12, 1.3, -6], this.fovFor(5.1, 0.42), 9, cut || this.lastV !== 'tv'); this.lastV = 'tv'; }
+    }
+    if ((m === 'ball' || m === 'pitch') && this.tpf()) return;
+    if (m === 'ball' || m === 'hr') { if (this.lastV === 'tv' || this.lastV === 'p') { this.cp.set(0, 13, 24); this.cl.set(0, 1, -14); this.fov = 40; } this.lastV = 'x'; this.ck = 5; }
+  }
+  // 玩家操作的守備員：單人模式的內外野手全程跟在背後；全隊模式為追球中的那位
+  tpf() {
+    const c = this.core, t = c.ctl; if (t.mode === 'watch' || c.gs.fld !== t.side || c.state === 'over') return null;
+    if (t.mode === 'solo') { let f = null; for (const k in c.f) if (c.f[k].pid === t.pid) f = c.f[k]; if (!f) return null; if (f.pos !== 'P' && f.pos !== 'C') return f; return c.state === 'inplay' && c.play && (c.play.chase === f || c.ball.hold === f) && c.play.kind === 'bip' ? f : null; }
+    if (this.fcam === 'wide' || c.state !== 'inplay' || c.play?.kind !== 'bip') return null; return c.play.uf || c.play.chase || null;
+  }
+  third(f, dt, pre) {
+    const c = this.core, b = c.ball, P = this.port, of = f.pos.endsWith('F'), cut = this.lastV !== 't' || this.tpid !== f.pid, home = Math.atan2(-f.x, -f.z); this.lastV = 't'; this.tpid = f.pid;
+    let want = home; if (!pre) { let tx = b.x, tz = b.z; const own = b.mode === 'held' && b.hold === f, w = c.play?.wind; if (own) [tx, tz] = w && w.f === f ? BASES[w.b % 4] : [0, -16]; const d = Math.hypot(tx - f.x, tz - f.z); want = d > (own ? 2 : b.y > 3.5 ? 15 : 6.5) ? Math.atan2(tx - f.x, tz - f.z) : this.w3 ?? home; }
+    if (cut) this.y3 = pre ? home : want; this.w3 = want; const dy = Math.atan2(Math.sin(want - this.y3), Math.cos(want - this.y3)), mx = (pre ? 1.6 : 3.2) * dt; this.y3 += clamp(dy * (1 - Math.exp(-6 * dt)), -mx, mx);
+    const sx = Math.sin(this.y3), sz = Math.cos(this.y3), F = c.F, off = P ? 0.45 : pre ? (of ? 1.9 : 1.25) : 0.7; let dist = pre ? (of ? 14 : 10) : of ? 10 : 7.8, h = pre ? (of ? 3.5 : 3.1) : 3.3; const out = (x, z) => { const th = (Math.atan2(x, -z) * 180) / Math.PI, r = Math.hypot(x, z); return Math.abs(th) <= 45 ? r > F.fence(th) - 0.9 : F.beyondFoul(x * 1.03, z * 1.03); };
+    for (let i = 0; i < 12 && dist > 3.4 && out(f.x - sx * dist, f.z - sz * dist); i++) { dist -= 0.9; h += 0.12; } this.d3 = cut ? dist : damp(this.d3, dist, 5, dt); this.h3 = cut ? h : damp(this.h3, h, 5, dt);
+    const px = f.x - sx * this.d3 - sz * off, pz = f.z - sz * this.d3 + sx * off, el = Math.atan2(b.y - this.h3, Math.max(4, Math.hypot(b.x - px, b.z - pz))), phi = pre ? (of ? -0.088 : -0.112) : b.mode === 'held' ? -0.13 : clamp(el * 0.55 - 0.11, -0.17, 0.27); this.p3 = cut ? phi : damp(this.p3, phi, 5, dt);
+    const n = pre ? (of ? 21 : 27) : of ? 41 : 46; this.look([px, this.h3, pz], [px + sx * 20 * Math.cos(this.p3), this.h3 + 20 * Math.sin(this.p3), pz + sz * 20 * Math.cos(this.p3)], this.fovFor(P ? n * 1.08 : n, pre ? 0.4 : 0.52), pre && !cut ? 7 : 14, cut); this.yaw = this.y3;
+  }
+  // 壘上攻防特寫：球回傳、跑者搶壘時，鏡頭拉近到那個壘包
+  baseCam(dt) {
+    const c = this.core, b = c.ball, P = this.port; let q = null; if (b.mode !== 'path') for (const r of c.runners) { if (r.out && c.t - r.at > 0.9) continue; if (r.sl && c.t - r.sl.t < 1.3) { q = { r, b: r.sl.b }; break; } if (r.out || r.done || r.v < 2 || r.goal % 1) continue; const d = Math.sign(r.goal - r.u); if (!d) continue; const nb = d > 0 ? Math.floor(r.u + 1e-4) + 1 : Math.ceil(r.u - 1e-4) - 1, rem = Math.abs(nb - r.u) * 27.43; if (nb >= 1 && !(r.isB && nb === 1) && rem < 13 && c.closePlay(nb)) { q = { r, b: nb }; break; } }
+    if (!q) { this.bcT = 0; return false; } this.bcT = (this.bcT || 0) + dt; const [bx, bz] = BASES[q.b % 4], a = this.cast.map.get(q.r.pid + 'player'), ax = a ? a.x : bx, az = a ? a.z : bz, cx = 0, cz = -D, dx = cx - bx, dz = cz - bz, l = Math.hypot(dx, dz) || 1, nx = dx / l, nz = dz / l, s = P ? 0 : 3.2, k = P ? 11 : 9.5;
+    this.tp.set(bx + nx * k - nz * s, 3.5, bz + nz * k + nx * s); this.tl.set(lerp(bx, ax, 0.4), 0.8, lerp(bz, az, 0.4)); this.tf = this.fovFor(34, 0.6); this.ck = 9; this.lastV = 'x'; this.yaw = Math.PI; return true;
+  }
+  camUpdate(dt) {
+    const c = this.core, b = c.ball, P = this.port; this.mt += dt;
+    if (!this.cine) {
+      if (this.replay) { /* 重播鏡頭由 playReplay 決定 */ }
+      else if (this.mode === 'pitch' && c.play?.dead0 && !this.tpf()) this.camFor('pitch', false);
+      else if (this.mode === 'ball' && c.state === 'post' && c.next === 'pitch' && !c.play && c.st > 0.12) { this.mode = 'pitch'; this.lastV = 'x'; this.camFor('pitch', true); }
+      else if (c.state === 'inplay' || ((this.mode === 'ball' || this.mode === 'hr') && c.state === 'post')) {
+        const me = this.mode === 'hr' ? null : this.tpf();
+        if (this.mode === 'hr') { const T = c.play?.path?.ev.hr?.t ?? 3; if (this.mt < T + 1.4) { const x = b.x, z = b.z, r = Math.hypot(x, z) || 1; this.tp.set(x * 0.42 + (x / r) * 2, 6 + b.y * 0.55, z * 0.42 + 16); this.tl.set(x, Math.max(2, b.y * 0.92), z); this.tf = this.fovFor(38, 0.55); this.ck = 5; } else { const r = c.runners.find((q) => q.isB), a = r && this.cast.map.get(r.pid + 'player'); if (a) { const s = Math.sin(this.mt * 0.25); this.tp.set(a.x * 0.6 + s * 6, 3.4, a.z * 0.55 + 9); this.tl.set(a.x, 1.5, a.z); this.tf = this.fovFor(30, 0.5); this.ck = this.hrCut ? 4 : 60; this.hrCut = true; } } }
+        else if (me && c.state === 'inplay') this.third(me, dt, false);
+        else if (this.lastV === 't' && c.state === 'post' && c.ctl.mode === 'team') { /* 停在最後的守備鏡頭 */ }
+        else if (me) this.third(me, dt, false);
+        else if (this.baseCam(dt)) { /* 壘包特寫 */ }
+        else { const f = c.play?.chase || (b.mode === 'held' ? b.hold : null); const fx = f ? lerp(b.x, f.x, 0.35) : b.x, fz = f ? lerp(b.z, f.z, 0.35) : b.z, dist = Math.hypot(fx, fz), h = lerp(11, 23, clamp(dist / 100, 0, 1)) * (P ? 1.12 : 1); this.tp.set(fx * 0.5, h, fz * 0.42 + lerp(16, 21, clamp(dist / 100, 0, 1))); this.tl.set(fx * 0.92, clamp(b.y * 0.28, 0, 6), fz * 0.94 - 1); this.tf = this.fovFor(38, 0.62); this.ck = 4.2; this.yaw = Math.PI; if (this.lastV === 't') { this.lastV = 'x'; } }
+      } else if (this.mode !== 'cut') { const me = c.ctl.mode === 'solo' ? this.tpf() : null; this.hrCut = false; if (me) this.third(me, dt, true); else if (c.state !== 'post' || this.lastV === 't') this.camFor('pitch', false); }
+    }
+    const k = 1 - Math.exp(-this.ck * dt); this.cp.lerp(this.tp, k); this.cl.lerp(this.tl, k); this.fov = lerp(this.fov, this.tf, k); if (this.shake > 0.001) { this.shake *= Math.exp(-7 * dt); } const s = this.shake * 0.25; this.cam.position.set(this.cp.x + (Math.random() - 0.5) * s, this.cp.y + (Math.random() - 0.5) * s, this.cp.z); this.cam.lookAt(this.cl); if (Math.abs(this.cam.fov - this.fov) > 0.01 || this.asp !== this.cam.aspect) { this.cam.fov = this.fov; this.asp = this.cam.aspect; this.cam.updateProjectionMatrix(); }
+  }
+  // ── 每幀 ────────────────────────────────
+  frame(dt, audioBeat = null) {
+    dt = Math.min(dt, 0.1); this.t += dt; const c = this.core; this.beat = audioBeat ?? this.beat + dt * 2.2; this.st.update(this.t);
+    for (let i = this.fx.length - 1; i >= 0; i--) { const f = this.fx[i]; f.t -= dt; if (f.t <= 0) { this.fx.splice(i, 1); f.fn(); } } if (this.bdH > 0) { this.bdH -= dt; if (this.bdH <= 0) { this.st.setBoard(this.bdD); this.st.setRibbon(TEAMS[this.home].slogan, this.home); } }
+    if (this.replay) { this.playReplay(dt); } else {
+      this.cast.wk = this.port ? 0.75 : 1.6; this.cast.quiet = this.cine === 'sim' || this.cine === 'cut'; if (!this.script) this.cast.update(dt * (this.tscale || 1)); else this.script(dt); this.crewUpdate(dt); this.ballUpdate(dt); if (this.recOn) this.record(dt);
+    }
+    const bh = c.gs.bat === 1, act = !this.cine ? 1 : this.cineLv ?? 0.4, lead = c.state !== 'over'; const h = lead ? (bh ? act : 0.12) : this.cineLv ?? 0.6, a = lead ? (bh ? 0.12 : act) : this.cineLvA ?? 0.4; this.sq[0].update(dt, this.beat, h); this.sq[1].update(dt, this.beat, this.playoff ? a : h); this.sq[2].update(dt, this.beat, a); this.crowd.setCheer(0.2 + h * 0.75, 0.2 + a * 0.75); this.crowd.update(dt, this.beat);
+    for (const d of this.dust) if (d.t < 0.75) { d.t += dt; d.m.position.x += d.v[0] * dt; d.m.position.y += d.v[1] * dt; d.m.position.z += d.v[2] * dt; const k = d.t / 0.75; d.m.scale.setScalar(1 + k * 2.4); d.m.material.opacity = 0.5 * (1 - k); if (k >= 1) d.m.visible = false; }
+    if (this.cfT > 0) { this.cfT -= dt; const M = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(); this.cf.forEach((p, i) => { p.y -= dt * (1.6 + p.s); p.x += Math.sin(this.t * 1.7 + p.p) * dt * 1.4; e.set(p.r + this.t * 3 * p.s, p.p, this.t * 2); M.compose(new V3(p.x, p.y, p.z), q.setFromEuler(e), new V3(1, 1, 1)); this.conf.setMatrixAt(i, M); }); this.conf.instanceMatrix.needsUpdate = true; if (this.cfT <= 0) this.conf.visible = false; }
+    this.veil(); this.overlayUpdate(dt); this.camUpdate(dt); if (this.Q.sh) { const f = this.cl, ck = Math.hypot(this.cp.x - f.x, this.cp.z - f.z); const cx = c.state === 'inplay' ? c.ball.x : lerp(f.x, 0, 0.6), cz = c.state === 'inplay' ? c.ball.z : clamp(f.z, -40, 0); const R = c.state === 'inplay' ? 34 : 24; void ck; this.sun.target.position.set(cx * 0.7, 0, c.state === 'inplay' ? cz * 0.75 : -10); this.sun.position.copy(this.sun.target.position).addScaledVector(this.sd, 90); if (this.shR !== R) { this.shR = R; const s = this.sun.shadow.camera; s.left = -R; s.right = R; s.top = R; s.bottom = -R; s.updateProjectionMatrix(); } }
+    this.r.render(this.scene, this.cam); this.perf(dt);
+  }
+  perf(dt) { this.pf = (this.pf || 0) + 1; this.pt = (this.pt || 0) + dt; if (this.pt > 2.4) { const f = this.pf / this.pt; this.fps = f; this.pf = this.pt = 0; if (f < 27 && this.pxs > 0.7) { this.pxs = Math.max(0.65, this.pxs * 0.85); this.resize(); } else if (f < 25 && !this.cine) { const g = this.crowd.mesh.geometry; g.instanceCount = Math.max(500, Math.round(g.instanceCount * 0.72)); } else if (f > 57 && this.pxs < Math.min(devicePixelRatio || 1, this.Q.px) * 0.98) { this.pxs = Math.min(Math.min(devicePixelRatio || 1, this.Q.px), this.pxs * 1.07); this.resize(); } } }
+  // 打擊與配球視角：隱藏會擋住好球帶的主審與捕手
+  veil() { const c = this.core, S = c.state, on = !this.cine && !this.replay && (S === 'between' || S === 'ready' || S === 'windup' || S === 'flight' || (S === 'post' && this.mode === 'pitch')), hb = on && c.userBat(), hc = on && c.userCall(); const u = this.ump.C; u.g.visible = u.sh.visible = u.vis && !(hb || hc); for (const k of [1, 2, 3]) { const q = this.ump[k], nr = !this.cine && !this.replay && this.lastV === 't' && Math.hypot(q.x - this.cp.x, q.z - this.cp.z) < 9.5 && k === 2; q.g.visible = q.sh.visible = q.vis && !nr; } const a = this.cast.fielder('C'); if (a && a.vis) { a.g.visible = a.sh.visible = !hb; const m = a.ch.mat, o = hc ? 0.3 : 1; if (m.opacity !== o) { m.transparent = o < 1; m.opacity = o; m.needsUpdate = true; } if (a.ch.out) a.ch.out.visible = !hc; if (a.ch.hatO) a.ch.hatO.visible = !hc; } }
+  crewUpdate(dt) {
+    const c = this.core, live = c.state === 'windup' || c.state === 'flight' || c.state === 'inplay'; for (const k in this.ump) { const a = this.ump[k]; if (a.scr) { a.update(dt); continue; } const u = this.uact[k]; if (u && (u.t -= dt) > 0) { /* 手勢中 */ } else { if (u) delete this.uact[k]; a.pl.play(live ? (k === 'C' ? 'ump' : 'ump') : 'umps', { blend: 0.25 }); a.setPos(a.hx, a.hz, a.hr, 0.2); } if (c.state === 'inplay') a.ch.lookTo(c.ball.x, c.ball.y, c.ball.z, 0.1); else { a.ch.lx *= 0.9; a.ch.ly *= 0.9; } a.update(dt); }
+    for (const k in this.coach) { const a = this.coach[k]; if (!a.vis || a.scr) { if (a.scr) a.update(dt); continue; } const run = c.state === 'inplay' && c.runners.some((r) => !r.out && r.goal > r.u); a.pl.play(run && k.endsWith('3') ? 'uhr' : live ? 'ready' : this.crowd.exc[0] + this.crowd.exc[1] > 0.4 ? 'clap' : 'hands', { blend: 0.3 }); a.update(dt); }
+  }
+  ballUpdate(dt) {
+    const c = this.core, b = c.ball, m = this.b; let vis = true, x = b.x, y = b.y, z = b.z; if (b.mode === 'held' || b.mode === 'none' || b.mode === 'dead') { const f = b.hold || c.f.P; const a = f && this.cast.map.get(f.pid + (f.pos === 'C' ? 'catcher' : 'player')); if (a && a.vis) { const h = f.act === 'throw' || (f.pos === 'P' && f.act === 'windup' && c.st > c.windT * 0.6); const bone = a.ch.bones[h ? (a.lefty ? 5 : 8) : a.lefty ? 8 : 5]; bone.updateWorldMatrix(true, false); const v = new V3(0, h ? -0.09 : -0.1, h ? 0.02 : 0.05).applyMatrix4(bone.matrixWorld); x = v.x; y = v.y; z = v.z; } else vis = false; if (c.state === 'ready' || c.state === 'between' || b.mode === 'none') vis = false; }
+    if (this.script) vis = !!this.scrBall; m.visible = vis; m.position.set(x, y, z); const spd = b.mode === 'pitch' ? 26 : 14; m.rotation.x += spd * dt; m.rotation.z += 3 * dt; const far = this.cp.distanceTo(m.position); const minR = (BALL_PX * far * Math.tan(rad(this.cam.fov / 2))) / (this.vh / 2), bs = b.mode === 'held' ? 1 : Math.max(1, minR / BALL); m.scale.setScalar(bs); this.bsh.visible = vis && y < 30 && b.mode !== 'held'; this.bsh.position.set(x, 0.03, z); this.bsh.scale.setScalar(clamp((bs * BALL * 1.5) / 0.13, 0.42, 2.4));
+    const T = this.tpts, on = vis && (b.mode === 'pitch' || b.mode === 'path' || b.mode === 'throw'); if (on) { for (let i = T.length - 1; i > 0; i--) T[i].lerp(T[i - 1], b.mode === 'pitch' ? 0.55 : 0.6); T[0].set(x, y, z); } this.trail.visible = on; if (on) { const p = this.trail.geometry.attributes.position, cd = new V3().subVectors(this.cp, T[0]).normalize(), w = BALL * bs * (b.mode === 'pitch' ? 0.9 : 1.05), s = new V3(); for (let i = 0; i < T.length; i++) { const d = new V3().subVectors(T[Math.max(0, i - 1)], T[Math.min(T.length - 1, i + 1)]); s.crossVectors(d, cd).normalize().multiplyScalar(w * (1 - i / T.length)); p.setXYZ(i * 2, T[i].x + s.x, T[i].y + s.y, T[i].z + s.z); p.setXYZ(i * 2 + 1, T[i].x - s.x, T[i].y - s.y, T[i].z - s.z); } p.needsUpdate = true; this.trail.material.uniforms.c.value.set(b.mode === 'pitch' && !c.userBat() ? PITCHES[c.pitch?.t]?.col || '#ffffff' : '#ffffff'); }
+  }
+  overlayUpdate() {
+    const c = this.core, ub = c.userBat(), up = c.userPitch() || c.userCall(), S = c.state, pre = S === 'between' || S === 'ready' || S === 'windup' || S === 'flight', show = !this.cine && !this.replay && (ub || up) && (pre || (S === 'post' && c.next === 'pitch')); this.ov.visible = show; const inp = S === 'inplay' && c.play;
+    if (show) {
+      const zk = this.lastV === 'p' ? 2 : 1; if (zk !== this.zk) { this.zk = zk; for (const q of this.bars) q.scale.set(q.vt ? zk : 1, q.vt ? 1 : zk, 1); }
+      const s = this.cam.position.z > 0 ? 1 : -1; this.ov.rotation.y = s > 0 ? 0 : Math.PI; const mx = s; // 從投手側看時左右鏡像
+      this.pci.visible = ub && !c.bunt; if (ub) { const b = this.get(c.gs.batter().pid), rx = 0.12 + 0.075 * (b.r.con / 99), ry = 0.085 + 0.045 * (b.r.con / 99); this.pci.position.set(c.cur.x, c.cur.y, 0); this.pciA.scale.set(rx, ry, 1); this.pciB.scale.set(rx, ry, 1); }
+      const e = c.pitch, inF = S === 'flight' && ub, sh = c.dv.show; if (inF && (c.t - e.t0) / e.T > sh) { const k = clamp((c.t - e.t0) / e.T, 0, 1); this.mark.visible = true; this.mark.position.set(e.x, e.y, 0); this.mkO.scale.setScalar(0.05 + 0.2 * (1 - k)); this.mkI.scale.setScalar(0.048); } else this.mark.visible = false;
+      this.tgt.visible = up && (S === 'ready' || S === 'windup' || S === 'between'); this.brk.visible = false; if (this.tgt.visible) { const ax = (S === 'windup' ? c.sel?.x ?? c.aim.x : c.aim.x) * mx, ay = S === 'windup' ? c.sel?.y ?? c.aim.y : c.aim.y; this.tgt.position.set(ax, ay, 0); const p = this.get(c.gs.pitcher()), sd = lerp(0.2, 0.062, p.r.ctl / 99); this.tgA.scale.setScalar(0.05 + sd * 0.55); if (c.meter) { const k = c.meter.t / c.meter.T, r = Math.abs(1 - k) * 0.5 + 0.05 + sd * 0.55; this.tgM.visible = true; this.tgM.scale.setScalar(r); this.tgM.material.color.set(Math.abs(1 - k) < 0.05 * c.dv.meter ? '#38E07B' : Math.abs(1 - k) < 0.12 * c.dv.meter ? '#FFD21F' : '#FFFFFF'); } else this.tgM.visible = false; const t = PITCHES[c.selT] || PITCHES[p.pit[0].t], arm = p.throws === 'R' ? 1 : -1, bx = -arm * t.bx * mx, by = t.by, L = Math.hypot(bx, by); if (S === 'ready' && L > 0.03) { this.brk.visible = true; this.brk.scale.x = L; this.brk.rotation.z = Math.atan2(by, bx); this.brk.position.set(ax - bx / 2, ay - by / 2, 0); } }
+      for (const q of this.last.children) { q.position.x = (this.core.recent.at(-1)?.x || 0) * mx; } this.last.visible = S !== 'flight' && S !== 'windup';
+    }
+    // 守備標示
+    const land = inp && c.play.kind === 'bip' && !c.play.landed && c.ball.mode === 'path' && c.play.path.ev.apex > 3.5; this.land.visible = !!land && !this.replay; if (land) { const E = c.play.path.ev.land; this.land.position.set(E.x, 0.06, E.z); const k = 1.1 + Math.sin(this.t * 9) * 0.14; this.land.scale.setScalar(k); this.land.material.color.set(c.play.path.ev.fair ? '#FFD21F' : '#FFFFFF'); }
+    const uf = inp ? Object.values(c.f).find((f) => c.isUserF(f)) : null; this.meR.visible = !!uf && !this.replay; if (uf) this.meR.position.set(uf.x, 0.05, uf.z); const mr = !inp && c.ctl.mode === 'solo' && !this.cine ? Object.values(c.f).find((f) => f.pid === c.ctl.pid) : null; if (mr && c.gs.fld === c.ctl.side && !c.userPitch()) { this.meR.visible = true; this.meR.position.set(mr.x, 0.05, mr.z); }
+  }
+  // 螢幕座標 → 好球帶平面
+  toPlate(px, py) { const v = new V3((px / this.vw) * 2 - 1, -(py / this.vh) * 2 + 1, 0.5).unproject(this.cam).sub(this.cam.position).normalize(); const k = (PLATE_Z - this.cam.position.z) / v.z; return [this.cam.position.x + v.x * k, this.cam.position.y + v.y * k]; }
+  toScreen(x, y, z) { const v = new V3(x, y, z).project(this.cam); return [((v.x + 1) / 2) * this.vw, ((1 - v.y) / 2) * this.vh, v.z < 1]; }
+  camYaw() { const d = new V3().subVectors(this.cl, this.cp); return Math.atan2(d.x, d.z); }
+
+  // ── 重播 ────────────────────────────────
+  recReset() { this.rec = []; this.recT = 0; this.marks = []; }
+  stamp(k, d = {}) { this.marks.push({ i: this.rec.length, k, ...d }); }
+  record(dt) {
+    const c = this.core, S = c.state, lim = this.mode === 'hr' ? (c.hrT || 4) + 1 : 1.3; if (!(S === 'flight' || S === 'inplay' || (S === 'post' && c.st < lim)) || this.script) return; this.recT = (this.recT || 0) + dt; if (this.recT < 1 / FPS) return; this.recT = this.recT > 0.08 ? 0 : this.recT - 1 / FPS; if (this.rec.length > 560) return;
+    this.recC = (this.recC || 0) + Math.max(dt, 1 / FPS); const w = this.cast.bat.g, bp = this.b.visible || !this.rec.length ? this.b.position : { x: this.rec.at(-1).b[0], y: this.rec.at(-1).b[1], z: this.rec.at(-1).b[2] }, f = { t: this.recC, b: [bp.x, bp.y, bp.z, this.b.visible, c.ball.mode === 'held'], a: [], w: w.visible ? [w.position.x, w.position.y, w.position.z, w.quaternion.x, w.quaternion.y, w.quaternion.z, w.quaternion.w] : null }; for (const a of this.cast.map.values()) if (a.vis) f.a.push([a, a.g.position.x, a.y, a.g.position.z, a.r, Float32Array.from(a.ch.pose), a.pl.mir, a.ch.hasBat && !!a.ch.bat?.visible, a.pl.name === 'dive' || a.pl.name === 'slide', a.gm, a.ch.lx, a.ch.ly]); this.rec.push(f);
+  }
+  // 依事件組一段多機位重播；回傳秒數，0 表示沒有可播的
+  replayOf(kind, info, on = {}) { if (this.rec.length < 24 || this.replay) return 0; const shots = plan(this, kind, info).filter((q) => q.b - q.a > 3); if (!shots.length) return 0; this.replay = { shots, k: 0, i: shots[0].a, cut: true, ...on }; this.lock = true; this.conf0 = this.conf.visible; this.conf.visible = false; for (const d of this.dust) d.m.visible = false; on.shot?.(shots[0]); return planLen(shots); }
+  playReplay(dt) {
+    const R = this.replay; let q = R.shots[R.k]; const i0 = R.i; R.i += dt * FPS * q.sp; if (q.hitAt != null && i0 < q.hitAt && R.i >= q.hitAt) R.hit?.(); const left = (q.b - R.i) / (FPS * q.sp); if (R.k === R.shots.length - 1 && left < 0.26 && !R.w) { R.w = true; R.wipe?.(); }
+    if (R.i >= q.b) { R.k++; if (R.k >= R.shots.length) { this.endReplay(); return; } q = R.shots[R.k]; R.i = q.a; R.cut = true; R.shot?.(q); }
+    const n = this.rec.length - 1, F = this.rec[Math.min(n, Math.floor(R.i))], N2 = this.rec[Math.min(n, Math.floor(R.i) + 1)], k = R.i % 1, seen = new Set(), pp = (this.rp ||= new Float32Array(A.PN));
+    for (const w of F.a) { const [a, x, y, z, r, Q, mir, bat, air, gm, lx, ly] = w; seen.add(a); a.g.visible = a.sh.visible = true; a.gear(gm); let e = N2.a.find((o) => o[0] === a) || w; if (Math.hypot(e[1] - x, e[3] - z) > 1.2) e = w; a.g.position.set(lerp(x, e[1], k), lerp(y, e[2], k), lerp(z, e[3], k)); a.g.rotation.y = angLerp(r, e[4], k); a.sh.position.set(a.g.position.x, a.sh.position.y, a.g.position.z); for (let i = 0; i < A.PN; i++) pp[i] = lerp(Q[i], e[5][i], k); if (a.ch.bat) a.ch.bat.visible = bat; a.ch.lx = lx; a.ch.ly = ly; a.ch.apply(pp, { bat, mirror: mir, air }); } for (const a of this.cast.map.values()) if (!seen.has(a)) { a.g.visible = a.sh.visible = false; }
+    const W = this.cast.bat.g; W.visible = !!F.w; if (F.w) { W.position.set(F.w[0], F.w[1], F.w[2]); W.quaternion.set(F.w[3], F.w[4], F.w[5], F.w[6]); }
+    const b = this.b, far = Math.hypot(F.b[0] - N2.b[0], F.b[1] - N2.b[1], F.b[2] - N2.b[2]) > 3.5; b.visible = F.b[3]; b.position.set(far ? F.b[0] : lerp(F.b[0], N2.b[0], k), far ? F.b[1] : lerp(F.b[1], N2.b[1], k), far ? F.b[2] : lerp(F.b[2], N2.b[2], k)); b.rotation.x += dt * 14 * q.sp; this.trail.visible = false;
+    const c = q.cam(this, b.position, smooth((R.i - q.a) / (q.b - q.a))), fv = this.fovFor(c.f, 0.62); this.look(c.p, c.l, fv, c.k || 60, R.cut); R.cut = false; this.lastV = 'x'; const mr = (BALL_PX * 1.5 * this.cp.distanceTo(b.position) * Math.tan(rad(fv / 2))) / (this.vh / 2); b.scale.setScalar(F.b[4] ? 1 : Math.max(1, mr / BALL)); this.bsh.visible = b.visible && !F.b[4]; this.bsh.position.set(b.position.x, 0.03, b.position.z);
+  }
+  endReplay() {
+    const R = this.replay; if (!R) return; this.replay = null; this.lock = false; this.conf.visible = !!this.conf0 && this.cfT > 0; for (const a of this.cast.map.values()) { a.g.visible = a.sh.visible = a.vis; if (a.ch.bat) a.ch.bat.visible = !!a.ch.hasBat; } this.cast.bat.g.visible = false; this.cast.bat.on = false; this.lastV = '';
+    if (this.mode === 'hr') { const L = this.core.runners.filter((r) => r.trot).sort((a, b) => b.u - a.u); L.forEach((r) => { if (r.done) return; r.delay = 0; const back = L.length - 1 - L.indexOf(r); r.u = Math.max(r.u, 3.62 + back * 0.1); const a = this.cast.map.get(r.pid + 'player'), [x, z] = pathPos(Math.min(4, r.u)); if (a) { a.gear('run'); a.show(true); a.setPos(x, z, Math.atan2(-x, -z)); a.ox = a.oz = 0; } }); this.hrCut = false; } R.done?.();
+  }
+  dispose() { this.off?.(); this.cast.dispose(); this.crowd.dispose(); for (const s of this.sq) s.dispose(); this.st.dispose(); this.scene.traverse((o) => { o.geometry?.dispose?.(); }); this.r.renderLists.dispose(); }
+}
+export { polar, D, smooth, damp, CS, A };

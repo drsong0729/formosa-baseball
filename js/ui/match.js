@@ -1,0 +1,120 @@
+// 比賽導演：載入、開場演出、操作模式、單人快轉、重播、暫停與換人、賽後演出
+import { MatchCore } from '../match/core.js';
+import { Match3D } from '../view/match3d.js';
+import { preGame, postGame } from '../view/cine.js';
+import { Hud } from './hud.js';
+import { Controls } from './controls.js';
+import { device } from './device.js';
+import { fill } from '../view/portrait.js';
+import { runSim, tired } from '../league/sim.js';
+import { RNG, clamp } from '../util.js';
+import { TEAMS, POS_N, PITCHES } from '../data.js';
+import { modal, toast, confirmBox } from './kit.js';
+import { esc, nm, ov, logo, cvl, cnNum, CODE, isP, eraS, avg, baseN } from './fmt.js';
+
+const NULLA = { load: async () => {}, beat: () => null, update() {}, ev() {}, scene() {}, sfx() {}, voice() {}, dispose() {}, duck() {} };
+export class Match {
+  constructor(o) { Object.assign(this, o); this.tq = []; this.ws = 1; this.on = false; this.pace = this.opt.pace || 'full'; this.used = false; }
+  async run(progress = () => {}) {
+    const { gs, get, ctl, opt } = this, core = (this.core = new MatchCore({ gs, get, rng: new RNG((Math.random() * 1e9) >>> 0), ctl, diff: opt.diff, assist: opt.assist, autoRun: opt.autoRun })); core.autoPen = opt.autoPen; core.noField = opt.autoField && ctl.mode === 'team';
+    const v = (this.view = new Match3D({ canvas: this.canvas, core, get, time: this.time, q: opt.q, retired: this.retired, fill: this.fill, playoff: gs.playoff })); v.fcam = opt.fcam; this.au = this.audio?.match({ core, get, T: gs.sides.map((s) => s.team), playoff: gs.playoff, info: this.info }) || NULLA; let a = 0, b = 0; const pr = (t) => progress(a * 0.86 + b * 0.14, t);
+    await Promise.all([v.load((p, t) => { a = p; pr(t); }), this.au.load((p) => { b = p; pr(); })]);
+    this.hud = new Hud(this.hudRoot, { core, view: v, get, me: ctl.pid, on: (k, d) => this.act(k, d) }); this.hud.root.hidden = false; this.ctrl = new Controls({ hud: this.hud, core, view: v, canvas: this.canvas, on: (k, d) => this.act(k, d) }); this.off = core.on((t, d) => { this.au.ev(t, d); this.ev(t, d); }); core.hook = (k) => this.hook(k);
+    this.rs = () => v.resize(); addEventListener('resize', this.rs); this.vis = () => { if (document.hidden && !this.paused && this.on && !v.cine && this.core.state !== 'over') this.pause(); }; document.addEventListener('visibilitychange', this.vis); this.on = true; this.last = performance.now(); v.resize(); this.hud.layout(); requestAnimationFrame(this.tick); this.onReady?.();
+    if (opt.intro !== 'off') { this.au.scene('pre'); await this.cine(preGame, { short: opt.intro === 'short' }); } if (!this.on) return; this.au.scene('play'); core.start(); this.checkSolo();
+  }
+  tick = (t) => {
+    if (!this.on) return; requestAnimationFrame(this.tick); const dt = clamp((t - this.last) / 1000, 0, 0.1); this.last = t; if (this.paused) return; const c = this.core, v = this.view;
+    for (let i = this.tq.length - 1; i >= 0; i--) { const q = this.tq[i]; q.t -= dt; if (q.t <= 0) { this.tq.splice(i, 1); q.fn(); } } this.ctrl.update(dt); if (!v.cine && !this.hold && !v.replay) { c.speed = this.speed(); c.update(dt); } v.frame(dt, this.au.beat()); if (this.on) { this.modes(); this.hud.frame(dt); this.au.update(dt); }
+  };
+  after(t, fn) { this.tq.push({ t, fn }); } sleep(t) { return new Promise((r) => this.after(t, r)); }
+  speed() { const c = this.core, m = this.hud.mode; return m === 'bat' || m === 'pitch' || m === 'callp' || m === 'field' ? 1 : m === 'run' ? this.slow() : this.ws; }
+  slow() { const c = this.core, s = c.slideCand(); if (s && s.hot && s.rem < 7.2) return 0.5; return c.cmdRunners().some((r) => r.sl && !r.sl.end && c.closePlay(r.sl.b)) ? 0.55 : 1; }
+  modes() {
+    const c = this.core, v = this.view, S = c.state, h = this.hud; let m = 'watch'; if (v.cine || v.replay || this.cut) m = 'cine'; else if (this.sim) m = 'sim';
+    else if (S === 'inplay') { if (c.play && c.play.kind !== 'hr') { const uf = Object.values(c.f).some((f) => c.isUserF(f)); if (uf) m = c.play.kind === 'bip' || c.play.kind === 'loose' || c.play.userSteal || c.ball.hold && c.isUserF(c.ball.hold) ? 'field' : 'watch'; else if (c.userRun() || c.myRunner()) m = 'run'; } } else if (S !== 'post' || c.next === 'pitch') { if (c.userBat()) m = 'bat'; else if (c.userPitch()) m = 'pitch'; else if (c.userCall()) m = 'callp'; }
+    const rot = v.lastV === 't'; if (m === 'field' && rot !== h.rot) { h.rot = rot; if (h.mode === 'field') h.setMode('field', true); } if (m !== h.mode) { h.rot = rot; h.setMode(m); if (m === 'run') this.tut(); const st = c.play?.steal; if (m === 'field' && st) h.root.querySelector(`.c-fld [data-v="${st}"]`)?.classList.add('hot'); }
+    const sp = this.ctl.mode !== 'team' || m === 'watch'; if (this.spV !== sp) { this.spV = sp; h.e.sp.hidden = !sp; }
+  }
+  async cine(fn, info = {}) { const h = this.hud; h.setMode('cine'); h.skip(true, '略過'); await new Promise((r) => { this.cn = fn(this.view, info, { cap: (x) => { h.cap(x, this.info); if (x) this.au.scene('cap', x); }, sfx: (n) => this.au.voice(n), done: r }); }); this.cn = null; h.skip(false); h.cap(null); h.e.cap.innerHTML = ''; }
+  // ── HUD 與輸入指令 ─────────────────────────
+  act(k, d) {
+    if (k === 'lower') return fill(this.hudRoot); if (k === 'ui') return this.au.sfx('tick'); if (k === 'skip') { if (this.cn) this.cn.skip(); else if (this.cutD) this.cutD(); else if (this.view.replay) this.view.endReplay(); else if (this.sim) this.fast = true; return; }
+    if (k === 'tap') { if (this.view.replay) this.view.endReplay(); else if (this.cutD) this.cutD(); return; } if (k === 'pause') return this.pause(); if (k === 'speed' || k === 'ff') { this.ws = this.ws >= 4 ? 1 : this.ws * 2; this.hud.e.sp.innerHTML = `<span class="num">${this.ws}x</span>`; this.hud.e.sp.classList.toggle('on', this.ws > 1); this.au.sfx('tick'); }
+    if (k === 'device' && this.core.state !== 'wait') toast(d === 'touch' ? '切換為觸控操作' : '切換為滑鼠鍵盤操作');
+  }
+  // ── 事件 → 畫面文字 ─────────────────────────
+  ev(t, d) {
+    const h = this.hud, c = this.core, gs = c.gs, T = h.T, bt = T[gs.bat], ft = T[gs.fld]; if (this.sim && t !== 'over') return;
+    if (t === 'half') { h.score(); h.tick(`${gs.inn}局${gs.half ? '下' : '上'}　${TEAMS[bt].full}進攻`, bt, 2.6); this.newP = true; }
+    if (t === 'batter') { h.newPA(); h.score(); if (this.newP) { this.newP = false; h.pitcher(2.2, gs.used[gs.fld].length > 1 ? '後援投手' : '先發投手'); this.after(2.3, () => { if (c.state !== 'inplay') h.batter(2.6); }); } else h.batter(2.4); this.tut(); }
+    if (t === 'windup') h.hideLower(); if (t === 'pitcher') { h.score(); this.newP = true; h.tick(`${TEAMS[T[d.side]].nick}更換投手：${this.get(d.pid).name}`, T[d.side], 2.6); if (this.ctl.mode === 'solo' && d.old === this.ctl.pid) { this.out = true; h.call('退場休息', 'sm', 1.8, '教練換投，今天的工作結束了'); } }
+    if (t === 'strike') { h.pitch(d.v ?? c.pitch.v, d.t || c.pitch.t); if (d.drop) h.call('不死三振！', 'k', 1.5, '捕手沒接住，打者可以跑一壘'); else if (d.k) h.call('三振！', 'k', 1.5, d.how === 'look' ? '站著不動' : d.how === 'bunt' ? '兩好球後觸擊失敗' : '揮棒落空'); else h.call(d.how === 'look' ? '好球' : d.tip ? '擦棒被捕' : '揮空', 'sm', 0.8); h.score(d.k && !d.drop ? gs.outs + 1 : null); h.zone(); }
+    if (t === 'ball') { h.pitch(d.v, d.t); h.call(d.bb ? '四壞保送' : '壞球', 'sm', d.bb ? 1.4 : 0.7); h.score(); h.zone(); if (gs.b === 3 && gs.s === 2) h.tick('滿球數', -1, 1.4); }
+    if (t === 'hit') { h.pitch(d.v, c.pitch.t); h.zone(); this.hd = d; if (d.fair && d.ev > 42) h.tick(`擊球初速 ${Math.round(d.ev * 3.6)} km/h`, bt, 2); } if (t === 'foul') { h.call('界外', 'sm', 0.7); h.score(); h.zone(); }
+    if (t === 'swing' && d.user && d.res !== 'fair') { const e = d.te, y = d.dy; this.after(0.3, () => { const a = Math.abs(e) < 0.022 ? '' : e < 0 ? '揮早了' : '揮晚了', b = Math.abs(y) < 0.05 ? '' : y > 0 ? '球在棒子上方' : '球在棒子下方'; const s = a || b; if (s) h.tick(a && b ? `${a}，${b}` : s, bt, 1.3); }); }
+    if (t === 'dryswing') h.tick('等投手出手再揮棒', bt, 1.2); if (t === 'meterEnd') h.call(d.q < 0.3 ? '完美控球' : d.q < 0.6 ? '控球不錯' : d.q < 1 ? '稍微偏掉' : '控球失準', 'sm', 0.6);
+    if (t === 'out') { const n = d.how === 'air' ? (d.dive ? '美技接殺！' : '接殺') : d.how === 'tag' ? '觸殺出局' : d.how === 'double' ? '回壘不及' : d.how === 'iff' ? '內野高飛必死' : '出局'; (this.po ||= []).push(`${this.get(d.pid).name}${{ air: '被接殺', tag: '被觸殺', double: '回壘不及', iff: '高飛必死' }[d.how] || (d.base === 1 ? '一壘封殺' : `${baseN[d.base]}封殺`)}`); h.call(n, d.dive ? 'k' : 'red', 1, d.base && d.how !== 'air' ? baseN[d.base] : ''); h.score(d.n); if (d.dive) this.hi = 1; } if (t === 'field' && d.dive) { this.hi = 1; h.call('美技攔截！', 'k', 0.9); }
+    if (t === 'error') h.call('失誤', 'red', 1.1, this.get(d.pid).name); if (t === 'wp') h.call('暴投', 'red', 1.1); if (t === 'hbp') h.call('觸身球', 'red', 1.3); if (t === 'stealGo' && gs.fld === this.ctl.side) h.tick('跑者起跑！', bt, 1); if (t === 'sb') { h.call('盜壘成功！', 'k', 1.3); h.score(); } if (t === 'cs' || t === 'pickout') this.after(0.8, () => this.replay('base', { base: d.base }, true)); if (t === 'cs') { h.call('阻殺！', 'red', 1.3, '盜壘失敗'); h.score(); } if (t === 'pickout') { h.call('牽制出局！', 'red', 1.3); h.score(); } if (t === 'run') { h.call('得分！', 'k', 0.9); }
+    if (t === 'hr') { const n = d.runs === 4 ? '滿貫全壘打！' : '全壘打！'; this.after(Math.max(0.2, d.t - 0.25), () => h.call(n, 'big', 2.6, `${Math.round(d.dist)} 公尺　初速 ${Math.round(d.ev * 3.6)} km/h`)); if (this.rlv()) { this.after(d.t + 1.9, () => { c.wait = Math.max(c.wait, c.st + 5.2); this.replay('hr', { pid: d.pid, t: d.t }, true); }); } this.hrP = d.pid; }
+    if (t === 'play') { const k = d.code; h.score(); if (/^[123]B$/.test(k) && !this.tch) h.call({ '1B': '安打！', '2B': '二壘安打！', '3B': '三壘安打！' }[k], 'k', 1.3, d.ev.runs ? `${d.ev.rbi} 分打點` : ''); if (d.ev.po >= 2) h.call(d.ev.po >= 3 ? '三殺！' : '雙殺！', 'red', 1.7, (this.po || []).join('、')); if (k === 'IBB') h.call('故意四壞', 'sm', 1.4); if (k === 'SF') h.call('高飛犧牲打', 'k', 1.3, '得分'); if (k === 'SH') h.call('犧牲短打成功', 'sm', 1.2); this.po = []; const outs = this.view.marks.filter((m) => m.k === 'out'), inf = { code: k, pid: d.pid }, big = !!this.hi || d.ev.runs > 0 || d.ev.po >= 2 || outs.some((o) => o.base === 4); if (/^[123]B$/.test(k) || (k === 'HR' && !this.hrP)) this.after(1.05, () => this.replay('hit', inf, big || k !== '1B')); else if (outs.length && /^(GO|FO|LO|PO|GDP|FC|SF|SH|E)$/.test(k)) this.after(1.05, () => this.replay('out', inf, big)); this.hi = 0; if (d.ev.runs) this.after(1.4, () => h.tick(`${TEAMS[T[0]].nick} ${gs.score[0]}：${gs.score[1]} ${TEAMS[T[1]].nick}`, bt, 2)); if (this.ctl.mode === 'team' && this.ctl.side === gs.fld) this.tiredHint(); }
+    if (t === 'batter') this.po = [];
+    if (t === 'iff') h.tick('內野高飛必死球，打者出局，跑者可留在原壘', ft, 2.4); if (t === 'clockv') { h.call('投球逾時', 'red', 1.4, '判一壞球'); h.score(); } if (t === 'balk') { h.call('投手犯規', 'red', 1.6, '第三次牽制沒抓到，跑者各進一個壘'); h.score(); }
+    if (t === 'slide' && d.user) { h.tick({ perf: d.k === 'head' ? '完美撲壘！' : '完美滑壘！', good: '滑壘時機不錯', early: '太早滑了，速度掉下來', late: '太晚滑，來不及閃' }[d.q], bt, 1.3); } if (t === 'slideNo') h.tick('靠近壘包再滑', bt, 0.9); if (t === 'tagmiss') h.call('閃過觸殺！', 'k', 1.2, d.slide ? '滑壘成功' : '');
+    if (t === 'half' && gs.tb) h.tick(`延長賽突破僵局制：無人出局，${this.get(gs.bases[1].pid).name}站上二壘`, bt, 3.4);
+    if (t === 'over') this.end();
+  }
+  tiredHint() { const c = this.core, gs = c.gs, p = this.get(gs.pitcher()); if (this.th === p.id || tired(p, gs.pitches()) < 0.42) return; this.th = p.id; this.after(1.8, () => this.hud.tick(`${p.name}體力下滑，按暫停可以換投`, this.hud.T[gs.fld], 3)); }
+  tut() { // 操作提示：每種模式只出現兩次
+    const c = this.core, h = this.hud, t = device.kind === 'touch', k = this.hud.mode === 'run' ? 'run' : c.userBat() ? 'bat' : c.userPitch() ? 'pit' : c.userCall() ? 'cal' : this.ctl.mode === 'solo' && c.gs.fld === this.ctl.side && this.view.tpf() ? 'fld' : null; if (!k) return; this.tu ||= {}; const n = (this.tu[k] = (this.tu[k] || 0) + 1); if (n > 2 || this.opt.hints === false) return;
+    const M = { bat: t ? '在畫面左側拖曳移動打擊點，球到本壘前按「揮棒」' : '滑鼠移動打擊點，左鍵揮棒、右鍵強振、C 巧打、B 短打', pit: t ? '選球種、拖曳瞄準，按「投球」後在圓圈縮到綠色時再按一次' : '數字鍵選球種、滑鼠瞄準，左鍵開始，圓圈變綠時再點一次', run: t ? '跑者接近壘包、按鈕亮起時按「滑壘」，可以閃過觸殺' : '跑者接近壘包、按鈕亮起時按空白鍵滑壘，X 是撲壘', cal: t ? '你是捕手：選球種與位置，按「配球」' : '你是捕手：數字鍵選球種、滑鼠選位置，左鍵配球', fld: t ? '左側搖桿移動，接到球後按壘包傳球，按「傳球」給最近的隊友' : 'WASD 移動，數字鍵 1～4 傳往各壘，E 傳給最近的隊友，空白鍵撲接' }; const e = document.createElement('div'); e.className = 'hint'; e.textContent = M[k]; h.root.append(e); this.after(5.2, () => e.remove());
+  }
+  // 重播：轉場 → 多機位剪接 → 轉場回到現場
+  rlv() { const o = this.opt.replay; return o === false || o === 0 ? 0 : o === 1 ? 1 : 2; }
+  replay(kind, info, hot = false) {
+    const lv = this.rlv(), v = this.view, h = this.hud; if (!lv || (lv === 1 && !hot) || (this.ws > 1 && !hot) || this.sim || v.cine || v.replay || this.hold || !this.on || v.rec.length < 24) return; const tm = h.T[this.core.gs.bat]; this.hold = true; h.wipe(tm);
+    this.after(0.26, () => { this.hold = false; if (!this.on || v.cine) return; const sec = v.replayOf(kind, info, { shot: (q) => h.rpl(q.name, q.sp), hit: () => this.au.sfx?.('swing', 0.7), wipe: () => h.wipe(tm), done: () => { h.rpl(null); h.skip(false); const c = this.core; if (c.state === 'post' && !c.play?.path?.ev?.hr) c.wait = Math.min(c.wait, c.st + 0.55); if (this.hrP) { const p = this.get(this.hrP), b = this.gs.box[this.hrP].b; this.hrP = null; h.tick(`${p.name}　本季第 ${p.b.hr + b.hr} 轟`, p.team, 2.6); } } }); if (sec) h.skip(true, '略過重播'); });
+  }
+  // ── 半局之間與單人快轉 ────────────────────────
+  hook(kind) { if (this.ctl.mode === 'solo' && this.pace !== 'full') { this.ffRun(kind); return true; } if (kind === 'half' && this.opt.cut && !this.view.cine) { this.cutaway(() => this.core.nextHalf()); return true; } if (kind === 'half') this.bring(true); return false; }
+  cutaway(next) {
+    const v = this.view, gs = this.core.gs, up = 1 - gs.bat, st = up === 1 ? (gs.inn % 2 ? v.st.stage.R : v.st.stage.L) : v.st.stage.A; this.cut = true; v.mode = 'cut'; const f = [Math.sin(st.ry), Math.cos(st.ry)], r = [f[1], -f[0]]; let t = 0, dn = false; const D = 3.2; v.cine = 'cut'; v.cineLv = up === 1 ? 1 : 0.3; v.cineLvA = up === 0 ? 1 : 0.3; const old = v.lastV; this.hud.skip(true, '略過'); this.hud.tick(`${gs.inn}局${gs.half ? '下' : '上'}結束　${TEAMS[this.hud.T[0]].nick} ${gs.score[0]}：${gs.score[1]} ${TEAMS[this.hud.T[1]].nick}`, this.hud.T[up], D); void old; this.au.scene('break');
+    let lt = performance.now(); const step = () => { if (dn || !this.on) return; const nw = performance.now(); if (!this.paused) t += Math.min(0.1, (nw - lt) / 1000); lt = nw; const u = Math.min(1, t / D), a = -2.6 + 5 * u; v.look([st.x + f[0] * 8 + r[0] * a, st.y + 1.6 + u * 0.7, st.z + f[1] * 8 + r[1] * a], [st.x + r[0] * a * 0.3, st.y + 1.35, st.z + r[1] * a * 0.3], v.fovFor(40, 0.6), 60, t < 0.03); if (u >= 1) return this.cutD(); requestAnimationFrame(step); }; this.cutD = () => { if (dn) return; dn = true; this.cutD = null; this.cut = false; v.cine = null; v.lastV = ''; v.mode = ''; v.cineLv = v.cineLvA = null; this.hud.skip(false); this.au.scene('play'); this.bring(false); next(); this.after(0.01, () => this.bringLate()); }; requestAnimationFrame(step);
+  }
+  bring() {} bringLate() { if (this.ctl.mode === 'solo') this.callUp(); }
+  // 後援投手：該上場時由教練叫上投手丘
+  callUp() { const c = this.core, gs = c.gs, me = this.get(this.ctl.pid), s = this.ctl.side; if (!isP(me) || gs.fld !== s || gs.used[s].includes(me.id) || !gs.sides[s].pen.includes(me.id) || gs.outs || gs.paH) return false; const L = gs.score[s] - gs.score[1 - s], last = gs.innings; const go = me.role === 'CP' ? (gs.inn >= last && L >= 0 && L <= 4) || gs.inn > last : gs.inn >= Math.min(last - 1, this.callInn ||= last - 1 - (Math.random() * 2.4 | 0)); if (!go) return false; c.changePitcher(s, me.id); if (c.state !== 'wait') c.setupPA(); return true; }
+  checkSolo() { if (this.ctl.mode !== 'solo' || this.pace === 'full') return; if (!this.relevant()) { this.core.set('wait'); this.ffRun('', true); } }
+  myPos() { const gs = this.core.gs, o = gs.sides[this.ctl.side].order.find((x) => x.pid === this.ctl.pid); return o ? o.pos : gs.pit[this.ctl.side] === this.ctl.pid ? 'P' : null; }
+  relevant() {
+    const c = this.core, gs = c.gs, s = this.ctl.side, me = this.ctl.pid; if (gs.bat === s) return gs.batter().pid === me || (this.opt.runLive !== false && gs.bases.some((b) => b?.pid === me)); const pos = this.myPos(); if (gs.pitcher() === me) return true; if (pos === 'C') { const d = Math.abs(gs.score[0] - gs.score[1]); return !!(gs.bases[1] || gs.bases[2]) || (gs.inn >= gs.innings - 1 && d <= 2) || (gs.outs === 0 && !gs.bases[0]); } return false;
+  }
+  async ffRun(kind, first = false) {
+    const c = this.core, gs = c.gs, h = this.hud, v = this.view; let k = kind, open = false, forced = null, hc = first; const s = this.ctl.side; this.fast = false; this.sim = false;
+    while (this.on) {
+      if (k === 'half') { gs.nextHalf(); hc = true; k = ''; c.setupHalf(); if (this.callUp()) hc = true; } if (this.relevant()) break;
+      if (!open) { open = true; this.sim = true; h.setMode('sim'); h.ff(true, this.out ? '比賽進行中' : '快轉到你的回合'); h.skip(true, '加快'); v.cine = 'sim'; v.look([v.port ? 0 : 14, 30, 34], [0, 0, -34], v.fovFor(46, 0.66), 2.2, false); v.cineLv = v.cineLvA = null; c.runners = []; this.au.scene('sim'); }
+      const pos = this.myPos(), fp = gs.fld === s && pos && !['P', 'C', 'DH'].includes(pos) ? pos : null, bp = this.get(gs.batter().pid), inn = `${gs.inn}${gs.half ? '下' : '上'}`, sc = gs.score[0] + gs.score[1]; c.managePitcher(gs.outs === 0 && gs.paH === 0); const r = c.simOne(fp); if (r.focus) { forced = fp; break; }
+      if (r.ev) { const run = gs.score[0] + gs.score[1] - sc; h.ffLine(inn, `${nm(bp)}　${CODE[r.ev.code] || r.ev.code}${run ? `，${run} 分` : ''}`, run > 0); h.score(); this.au.scene('simpa', { run, side: gs.bat, hit: /B$|HR/.test(r.ev.code) && r.ev.code !== 'BB' }); } await this.sleep(this.fast ? 0.025 : 0.24); while (this.paused && this.on) await new Promise((q) => setTimeout(q, 120)); if (!this.on) return;
+      if (gs.checkOver() || gs.over) { h.ff(false); this.sim = false; v.cine = null; h.skip(false); h.score(); c.set('over'); c.emit('over', { res: gs.result }); return; } if (gs.halfOver()) k = 'half';
+    }
+    if (!this.on) return; if (open) await this.sleep(this.fast ? 0.1 : 0.5); h.ff(false); h.skip(false); this.sim = false; v.cine = null; v.lastV = ''; this.au.scene('play'); if (open || hc) c.setupHalf(); c.setupPA(); c.ball.mode = 'held'; c.ball.hold = c.f.P; c.wait = hc ? 1.9 : 1.5; c.set('between'); if (forced) { if (c.forceBip(forced)) h.tick('注意！這球朝你飛來', this.hud.T[s], 2.2); }
+  }
+  // ── 暫停與換人 ─────────────────────────────
+  async pause() {
+    if (this.paused || !this.on) return; if (this.cn) { this.cn.skip(); return; } this.paused = true; this.au.duck(true); const c = this.core, gs = c.gs, team = this.ctl.mode === 'team', s = this.ctl.side, safe = !this.sim && ['ready', 'between'].includes(c.state) && !c.meter, L = []; L.push({ t: '繼續比賽', v: 'go', cls: 'pri' });
+    if (team && gs.fld === s) L.push({ t: '換投手', v: 'pen' }); if (team && gs.fld === s) L.push({ t: '故意四壞保送', v: 'ibb' }); if (team && gs.bat === s) L.push({ t: '換代打', v: 'ph' }); if (team && gs.bat === s && gs.bases.some(Boolean)) L.push({ t: '換代跑', v: 'pr' }); L.push({ t: '比賽設定', v: 'set' }, { t: '電腦打完剩下的比賽', v: 'auto' }); if (this.onQuit) L.push({ t: '離開比賽', v: 'quit' });
+    const r = await modal({ title: '暫停', cls: 'menu', html: `<div class="pz">${gs.sides.map((x, i) => `<span style="${cvl(x.team)}">${logo(x.team, 34)}${TEAMS[x.team].nick}<b class="num">${gs.score[i]}</b></span>`).join('')}</div><p>${gs.inn}局${gs.half ? '下' : '上'}　${gs.outs} 出局　${gs.b} 壞 ${gs.s} 好</p>${team && !safe ? '<p class="mut">換人要等到投手準備投球前。</p>' : ''}<div class="mlist">${L.map((x) => `<button class="btn ${x.cls || ''}" data-m="${x.v}" ${['pen', 'ph', 'pr', 'ibb'].includes(x.v) && !safe ? 'disabled' : ''}>${x.t}</button>`).join('')}</div>` });
+    if (r === 'ibb' && (await confirmBox('故意四壞保送？', `${esc(this.get(gs.batter().pid).name)}直接上一壘，不用投球。`, '保送'))) c.ibb(); if (r === 'pen') await this.pen(); if (r === 'ph' || r === 'pr') await this.sub(r); if (r === 'set') await this.settings?.(this); if (r === 'auto' && (await confirmBox('交給電腦打完？', '剩下的局數會直接模擬到結束。', '模擬到結束'))) { this.paused = false; this.au.duck(false); return this.autoEnd(); } if (r === 'quit' && (await confirmBox('離開這場比賽？', '這場比賽不會留下紀錄，可以之後重打。', '離開', '繼續打', 'dan'))) { this.dispose(); this.onQuit(); return; } this.paused = false; this.last = performance.now(); this.au.duck(false);
+  }
+  async pen() { const c = this.core, gs = c.gs, s = this.ctl.side, L = gs.sides[s].pen.map((x) => this.get(x)).filter(Boolean).sort((a, b) => a.fat - b.fat), cur = this.get(gs.pit[s]); const r = await modal({ title: '換投手', html: `<p>目前投手 ${nm(cur)}，已投 ${gs.pitches(cur.id)} 球。</p><div class="plist">${L.map((p) => `<button class="prow" data-m="${p.id}"><canvas data-por="${p.id}" width="96" height="96"></canvas><span class="n">${nm(p)}<small>${{ SP: '先發', RP: '中繼', CP: '終結者' }[p.role]}　${p.pit.map((x) => PITCHES[x.t].s).join(' ')}</small></span><span class="st">疲勞<b class="num">${Math.round(p.fat)}</b></span>${ov(p)}</button>`).join('') || '<p>牛棚沒有人了。</p>'}</div>`, mount: (w) => fill(w) }); if (r) { c.changePitcher(s, +r); c.setupPA(); c.wait = 1.4; c.set('between'); this.newP = true; c.emit('batter', { pid: gs.batter().pid }); } }
+  async sub(k) { const c = this.core, gs = c.gs, s = this.ctl.side, o = gs.sides[s].order, i0 = gs.bi[s], L = gs.sides[s].bench.map((x) => this.get(x)).filter(Boolean); let ix = i0; if (k === 'pr') { const R = gs.bases.map((b, i) => (b ? { b, i } : null)).filter(Boolean); const x = R.length === 1 ? R[0].b.pid : +(await modal({ title: '換下哪位跑者？', html: `<div class="mlist">${R.map(({ b, i }) => `<button class="btn" data-m="${b.pid}">${baseN[i + 1]}　${nm(this.get(b.pid))}</button>`).join('')}</div>` })); if (!x) return; ix = o.findIndex((q) => q.pid === x); } if (ix < 0) return; const old = this.get(o[ix].pid);
+    const r = await modal({ title: k === 'ph' ? '換代打' : '換代跑', html: `<p>換下 ${nm(old)}（${POS_N[o[ix].pos]}）。換上的球員會接替他的守備位置。</p><div class="plist">${L.map((p) => `<button class="prow" data-m="${p.id}"><canvas data-por="${p.id}" width="96" height="96"></canvas><span class="n">${nm(p)}<small>${POS_N[p.pos]}　打擊率 ${avg(p.b)}</small></span><span class="st">${k === 'ph' ? '技巧' : '速度'}<b class="num">${k === 'ph' ? p.r.con : p.r.spd}</b></span>${ov(p)}</button>`).join('') || '<p>板凳沒有人了。</p>'}</div>`, mount: (w) => fill(w) }); if (r) { gs.substitute(s, ix, +r, null); this.hud.tick(`${k === 'ph' ? '代打' : '代跑'}　${this.get(+r).name}`, this.hud.T[s], 2.4); if (k === 'ph') this.au.voice('ph'); c.setupPA(); c.wait = 1.2; c.set('between'); }
+  }
+  // ── 結束 ────────────────────────────────
+  async end() { if (this.ended) return; this.ended = true; this.hud.score(); await this.sleep(this.sim ? 0.6 : 2.2); this.au.scene('over'); if (this.opt.outro !== 'off') await this.cine(postGame, {}); this.finish(); }
+  autoEnd() { const c = this.core; c.set('wait'); const rng = c.rng; this.ended = true; const gs = this.gs; if (c.next === 'half' || gs.halfOver()) { if (!gs.checkOver()) gs.nextHalf(); } runSim(gs, rng); this.finish(true); }
+  finish(auto = false) { const gs = this.gs; this.dispose(); this.onEnd?.(gs, { auto }); }
+  dispose() { this.on = false; removeEventListener('resize', this.rs); document.removeEventListener('visibilitychange', this.vis); this.off?.(); this.ctrl?.dispose(); this.hud?.dispose(); if (this.hudRoot) this.hudRoot.hidden = true; this.au?.dispose(); this.view?.dispose(); }
+}
+export { esc, cnNum, eraS };
