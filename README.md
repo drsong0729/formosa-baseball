@@ -31,6 +31,12 @@ python3 -m http.server 8000
 
 程式在 `js/match/weather.js`（天氣與風）、`js/view/env.js`（天色）、`js/view/rain.js`、`js/view/tarp.js`、`js/view/dust.js`。
 
+## 投手的緊張感與投手丘會議
+
+- 壘上人數、比分差距與連續失分會讓投手心跳加快，計量條也變快；精神數值高的投手受影響較小。
+- 依序是捕手溝通、投手教練上丘、換投。野手與教練暫停各 40 秒、教練暫停一場 3 次（延長賽加 1 次）、同一局第二次上丘必須換投、換投熱身 90 秒，依中華職棒 2026 年比賽辦法與裁判執法手冊。
+- 程式在 `js/match/nerve.js`、`js/view/mound.js`；開場與中場表演在 `js/view/show.js`，六隊原創吉祥物在 `js/view/mascot.js`。
+
 ## 資料夾
 
 | 路徑 | 內容 |

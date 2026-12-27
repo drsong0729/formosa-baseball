@@ -3,6 +3,7 @@ import { clamp, lerp, hypot, RNG } from '../util.js';
 import { PITCHES, PARKS } from '../data.js';
 import { Field, flyPath, integrate, sampleAt, pathPos, BASES, BD, D, RUBBER, PLATE_Z, ZONE, BALL_R, angOf, polar } from './field.js';
 import { fldAt, kmh, spinOf } from '../league/player.js';
+import { Nerve } from './nerve.js';
 import { tired, pitchingDecision, simPA, simSteal } from '../league/sim.js';
 import { defenseOf } from '../league/lineup.js';
 import { Weather, makeWeather } from './weather.js';
@@ -38,10 +39,10 @@ export class MatchCore {
     this.f = {}; this.runners = []; this.ball = { mode: 'none', x: 0, y: 1, z: RUBBER, hold: null };
     this.cur = { x: 0, y: 0.87 }; this.aim = { x: 0, y: 0.8 }; this.sel = null; this.lastSp = [0, 0]; this.lastT = [[], []];
     this.rr = new RNG(((gs.seed || 0) + 77) >>> 0); this.bagP = [-0.5, RUBBER - 1.0]; this.ros = null; this.ret = null; this.recent = []; this.bunt = false; this.stealReq = {}; this.mv = { x: 0, z: 0 }; this.preThrow = null; this.usedPO = 0; this.log = [];
-    this.meter = null; this.pc = 0; this.heat = [{ h: 0, c: 0 }, { h: 0, c: 0 }]; this.brawls = 0; this.warn = false; this.fight = null; this.ejectP = null;
+    this.meter = null; this.nerve = new Nerve(this); this.moundUI = null; this.pendP = null; this.pc = 0; this.heat = [{ h: 0, c: 0 }, { h: 0, c: 0 }]; this.brawls = 0; this.warn = false; this.fight = null; this.ejectP = null;
   }
   on(fn) { this.ls.push(fn); return () => { this.ls = this.ls.filter((x) => x !== fn); }; }
-  emit(type, d = {}) { for (const f of this.ls) f(type, d); }
+  emit(type, d = {}) { this.nerve?.ev(type, d); for (const f of this.ls) f(type, d); }
   set(s) { this.state = s; this.st = 0; }
   // ── 天氣：比賽進行到幾點、風多大、場地多濕 ──────────
   frac() { const g = this.gs; return ((g.inn - 1) * 2 + g.half + Math.min(3, g.outs) / 3) / (g.innings * 2); }
@@ -185,7 +186,7 @@ export class MatchCore {
     if (this.state !== 'ready' || !(this.userPitch() || this.userCall())) return;
     const p = this.get(this.gs.pitcher()); this.selT = p.pit.some((x) => x.t === this.selT) ? this.selT : p.pit[0].t;
     if (this.userCall()) { this.sel = { t: this.selT, x: this.aim.x, y: this.aim.y }; this.beginWindup(1); return; }
-    if (!this.meter) { this.sel = { t: this.selT, x: this.aim.x, y: this.aim.y }; this.meter = { t: 0, T: (0.95 + (p.r.ctl - 50) * 0.002) * (this.dv.meter > 1.3 ? 1.15 : 1) }; this.emit('meter', {}); return; }
+    if (!this.meter) { this.sel = { t: this.selT, x: this.aim.x, y: this.aim.y }; this.meter = { t: 0, T: (0.95 + (p.r.ctl - 50) * 0.002) * (this.dv.meter > 1.3 ? 1.15 : 1) * this.nerve.rush() }; this.emit('meter', {}); return; }
     const e = Math.abs(this.meter.t - this.meter.T) / this.dv.meter; // 0 = 完美
     this.finishMeter(e < 0.045 ? 0.22 : e < 0.11 ? 0.55 : e < 0.2 ? 0.95 : 1.4, e);
   }
@@ -215,8 +216,8 @@ export class MatchCore {
   }
   execPitch(sel, q, p) {
     const gs = this.gs, d = PITCHES[sel.t], lv = p.pit.find((x) => x.t === sel.t)?.lv ?? 45, t = tired(p, gs.pitches()), rng = this.rng;
-    const risp = gs.bases[1] || gs.bases[2];
-    let sd = lerp(0.2, 0.062, p.r.ctl / 99) * (1 + t * 0.6) * (1 + d.diff * 0.3) * q * (risp ? 1 + (50 - p.r.men) / 260 : 1) * (1 + 0.5 * this.wet); // 雨天球滑，控球變差
+    const risp = gs.bases[1] || gs.bases[2], tn = this.nerve.tension(), ner = this.userPitch() ? 0.1 : 0.3; // 自己投球時，緊張主要反映在計量條變快
+    let sd = lerp(0.2, 0.062, p.r.ctl / 99) * (1 + t * 0.6) * (1 + d.diff * 0.3) * q * (risp ? 1 + (50 - p.r.men) / 260 : 1) * (1 + 0.5 * this.wet) * (1 + ner * tn); // 雨天球滑，控球變差
     const arm = p.throws === 'R' ? 1 : -1, sn = rng.n(0, 0.02), rpm = Math.max(60, Math.round((spinOf(p, sel.t, lv) * (1 + sn) * (1 - t * 0.05) * (1 - this.wet * 0.05)) / 10) * 10); // 疲勞與雨天會掉轉速
     const mv = (0.72 + (lv / 99) * 0.55) * (1 + clamp(sn * d.rk * 2.4, -0.12, 0.12)); // 變化量：這球轉得好，變化就大一點
     let x = sel.x + rng.n(0, sd), y = sel.y + rng.n(0, sd * 1.05);
@@ -824,24 +825,28 @@ export class MatchCore {
     if (n === 'over' || gs.over) { this.set('over'); this.emit('over', { res: gs.result }); return; }
     if (n === 'half') { if (this.hook && this.hook('half') === true) return; this.nextHalf(); return; }
     if (n === 'batter') { this.poN = 0; if (this.hook && this.hook('batter') === true) return; this.nextBatter(); return; }
-    this.syncRunners(); this.bat.act = 'stance'; this.bunt = false; this.stealReq = {}; this.play = null; this.sel = null; this.wait = this.fast ? 0.05 : 0.55; this.rosinAsk(0.05); this.set('between');
+    this.syncRunners(); this.bat.act = 'stance'; this.bunt = false; this.stealReq = {}; this.play = null; this.sel = null; this.wait = this.fast ? 0.05 : 0.55; this.rosinAsk(0.05); this.set('between'); this.mound();
   }
   nextHalf() { this.gs.nextHalf(); this.setupHalf(); this.managePitcher(true); this.setupPA(); this.wait = this.fast ? 0.1 : 2.4; this.ret = null; this.ros = null; this.rosinAsk(0.3); this.set('between'); this.ball.mode = 'held'; this.ball.hold = this.f.P; }
-  nextBatter() { this.managePitcher(false); this.setupPA(); this.wait = this.fast ? 0.08 : 1.7; this.rosinAsk(0.15); this.set('between'); }
+  nextBatter() { this.managePitcher(false); this.setupPA(); this.wait = this.fast ? 0.08 : 1.7; this.rosinAsk(0.15); this.set('between'); this.mound(); }
   managePitcher(inningStart) {
     const gs = this.gs, sd = gs.fld; if (this.ejectP === sd) { this.ejectP = null; const np = pitchingDecision(gs, sd, this.rng, { force: true }); if (np) { this.changePitcher(sd, np); return; } } if (this.ctl.mode === 'team' && this.ctl.side === sd && !this.autoPen) return;
     if (this.ctl.mode === 'solo' && gs.pit[sd] === this.ctl.pid && this.keepMe) return;
-    const np = pitchingDecision(gs, sd, this.rng, { inningStart }); if (np) this.changePitcher(sd, np);
+    const np = pitchingDecision(gs, sd, this.rng, { inningStart }); if (np) { if (!inningStart && this.moundUI?.()) this.pendP = { k: 'change', sd, pid: gs.pit[sd], np }; else this.changePitcher(sd, np); }
   }
+  // 投手丘會議：有畫面時交給介面演出，快轉或模擬直接套用
+  mound() { const m = this.pendP || this.nerve.check(); this.pendP = null; if (!m) return; if (this.moundUI?.()) this.emit('mound', m); else this.moundDone(m); }
+  moundDone(m) { const old = this.gs.pit[m.sd]; this.nerve.done(m); if (this.gs.pit[m.sd] !== old && this.f && this.state === 'between') { this.setupPA(); this.wait = this.fast ? 0.1 : 1.4; this.set('between'); if (!this.fast) this.emit('batter', { pid: this.gs.batter().pid }); } }
   changePitcher(sd, pid) { const old = this.gs.pit[sd]; this.gs.changePitcher(sd, pid); if (this.gs.fld === sd) { this.f.P = this.mkF(pid, 'P'); this.align(); this.ret = null; this.ros = null; this.ball.mode = 'held'; this.ball.path = null; this.ball.hold = this.f.P; } this.emit('pitcher', { pid, old, side: sd }); }
   // ── 快轉一個打席（單人模式略過與自己無關的部分）────────
   simOne(focusPos = null) {
     const gs = this.gs, ctx = { def: [0, 1].map((s) => defenseOf(gs.sides[s].order, gs.get)), wet: this.wet, wind: this.wind }; if (simSteal(gs, this.rng) && gs.outs >= 3) return { end: true };
     if (gs.checkOver()) return { end: true };
+    { const m = this.nerve.check(); if (m) this.nerve.done(m); }
     const r = simPA(gs, this.rng, ctx); const BIP = !/^(K|BB|HBP|HR|SH)$/.test(r.code);
     if (focusPos && BIP) { const share = { SS: 0.17, '2B': 0.15, '3B': 0.125, '1B': 0.1, CF: 0.145, LF: 0.12, RF: 0.12 }[focusPos] || 0.05; if (this.rng.chance(share)) return { focus: true, code: r.code }; }
     let outs = gs.outs; for (const a of r.adv) if (a.out) outs++; if (outs >= 3) for (const a of r.adv) if (a.to === 4 && a.from !== 0) a.noRun = r.code !== 'SF';
-    const ev = gs.play(r); return { ev, end: gs.checkOver() || gs.halfOver() };
+    const sf = gs.fld, ev = gs.play(r); if (sf === gs.fld) this.nerve.ev('play', { ev, code: r.code }); return { ev, end: gs.checkOver() || gs.halfOver() };
   }
   // 產生一個一定打向指定守位的球
   forceBip(pos) {

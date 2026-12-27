@@ -18,9 +18,9 @@ export class Cine {
   skip() { if (this.dead) return; this.shots[this.i]?.end?.(this.ctx); this.finish(); }
   finish() { if (this.dead) return; this.dead = true; const v = this.v; this.cap(null); for (const a of v.cast.map.values()) { a.scr = false; a.ch.capHand?.(false); if (!a.keep) { a.show(false); a.role = null; a.gm = null; } } for (const k in v.ump) { const a = v.ump[k]; a.show(true); a.gm = null; a.gear('field'); a.setPos(a.hx, a.hz, a.hr); } v.sideShow(); v.script = null; v.cine = null; v.lock = false; v.lastV = ''; v.cineLv = v.cineLvA = null; v.scrBall = false; this.done(); }
 }
-const mkP = (v, pid, x, z, r = 0, gear = 'cap') => { const a = v.cast.make(pid, 'player'); a.gm = null; a.gear(gear); a.setPos(x, z, r); a.y = 0; a.pl.mir = 1; a.show(true); a.pl.play('stand', { blend: 0.001, restart: true }); return a; };
+export const mkP = (v, pid, x, z, r = 0, gear = 'cap') => { const a = v.cast.make(pid, 'player'); a.gm = null; a.gear(gear); a.setPos(x, z, r); a.y = 0; a.pl.mir = 1; a.show(true); a.pl.play('stand', { blend: 0.001, restart: true }); return a; };
 const hideCoach = (v, h) => { for (const k in v.coach) v.coach[k].show(h ? false : v.coach[k].vis); };
-const cam = (v, p, l, f, hm = 0.6, k = 60, cut = false) => v.look(p, l, v.fovFor(f, hm), k, cut);
+export const cam = (v, p, l, f, hm = 0.6, k = 60, cut = false) => v.look(p, l, v.fovFor(f, hm), k, cut);
 
 // ── 賽前 ─────────────────────────────────
 export function preGame(v, info, cb) {

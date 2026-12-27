@@ -1,4 +1,7 @@
 // 比賽導演：載入、開場演出、操作模式、單人快轉、重播、暫停與換人、賽後演出
+import { mound } from '../view/mound.js';
+import { show } from '../view/show.js';
+import { VISIT } from '../match/nerve.js';
 import { MatchCore } from '../match/core.js';
 import { Match3D } from '../view/match3d.js';
 import { preGame, postGame, brawl } from '../view/cine.js';
@@ -22,9 +25,9 @@ export class Match {
     const { gs, get, ctl, opt } = this, core = (this.core = new MatchCore({ gs, get, rng: new RNG((Math.random() * 1e9) >>> 0), ctl, diff: opt.diff, assist: opt.assist, autoRun: opt.autoRun })); core.autoPen = opt.autoPen; core.noField = opt.autoField && ctl.mode === 'team';
     const v = (this.view = new Match3D({ canvas: this.canvas, core, get, time: this.time, q: opt.q, retired: this.retired, fill: this.fill, playoff: gs.playoff })); v.fcam = opt.fcam; this.au = this.audio?.match({ core, get, T: gs.sides.map((s) => s.team), playoff: gs.playoff, info: this.info }) || NULLA; let a = 0, b = 0; const pr = (t) => progress(a * 0.86 + b * 0.14, t);
     await Promise.all([v.load((p, t) => { a = p; pr(t); }), this.au.load((p) => { b = p; pr(); })]);
-    this.hud = new Hud(this.hudRoot, { core, view: v, get, me: ctl.pid, on: (k, d) => this.act(k, d) }); this.hud.root.hidden = false; this.ctrl = new Controls({ hud: this.hud, core, view: v, canvas: this.canvas, on: (k, d) => this.act(k, d) }); this.off = core.on((t, d) => { this.au.ev(t, d); this.ev(t, d); }); core.hook = (k) => this.hook(k); v.onThunder = (s) => this.au.thunder?.(s);
+    this.hud = new Hud(this.hudRoot, { core, view: v, get, me: ctl.pid, on: (k, d) => this.act(k, d) }); this.hud.root.hidden = false; this.ctrl = new Controls({ hud: this.hud, core, view: v, canvas: this.canvas, on: (k, d) => this.act(k, d) }); this.off = core.on((t, d) => { this.au.ev(t, d); this.ev(t, d); }); core.hook = (k) => this.hook(k); core.moundUI = () => this.on && !this.sim && this.opt.cut !== false; this.showK = (gs.seed || gs.park || 0) % 2 ? ['cheer', 'mascot'] : ['mascot', 'cheer']; v.onThunder = (s) => this.au.thunder?.(s);
     this.rs = () => v.resize(); addEventListener('resize', this.rs); this.vis = () => { if (document.hidden && !this.paused && this.on && !v.cine && this.core.state !== 'over') this.pause(); }; document.addEventListener('visibilitychange', this.vis); this.on = true; this.last = performance.now(); v.resize(); this.hud.layout(); requestAnimationFrame(this.tick); this.onReady?.();
-    if (opt.intro !== 'off') { this.au.scene('pre'); await this.cine(preGame, { short: opt.intro === 'short' }); } if (!this.on) return; this.au.scene('play'); core.start(); this.checkSolo();
+    if (opt.intro !== 'off') { this.au.scene('pre'); if (opt.cut !== false) { await this.cine(show, { when: 'pre', kind: this.showK[0] }); if (!this.on) return; } await this.cine(preGame, { short: opt.intro === 'short' }); } if (!this.on) return; this.au.scene('play'); core.start(); this.checkSolo();
   }
   tick = (t) => {
     if (!this.on) return; requestAnimationFrame(this.tick); const dt = clamp((t - this.last) / 1000, 0, 0.1); this.last = t; if (this.paused) return; const c = this.core, v = this.view;
@@ -71,7 +74,12 @@ export class Match {
     if (t === 'iff') h.tick('內野高飛必死球，打者出局，跑者可留在原壘', ft, 2.4); if (t === 'clockv') { h.call('投球逾時', 'red', 1.4, '判一壞球'); h.score(); } if (t === 'balk') { h.call('投手犯規', 'red', 1.6, '第三次牽制沒抓到，跑者各進一個壘'); h.score(); }
     if (t === 'slide' && d.user) { h.tick({ perf: d.k === 'head' ? '完美撲壘！' : '完美滑壘！', good: '滑壘時機不錯', early: '太早滑了，速度掉下來', late: '太晚滑，來不及閃' }[d.q], bt, 1.3); } if (t === 'slideNo') h.tick('靠近壘包再滑', bt, 0.9); if (t === 'tagmiss') h.call('閃過觸殺！', 'k', 1.2, d.slide ? '滑壘成功' : '');
     if (t === 'half' && gs.tb && gs.bases[1] && !gs.outs) h.tick(`延長賽突破僵局制：無人出局，${this.get(gs.bases[1].pid).name}站上二壘`, bt, 3.4);
-    if (t === 'over') this.end();
+    if (t === 'mound') this.moundGo(d); if (t === 'over') this.end();
+  }
+  // 有人走上投手丘
+  moundGo(d) {
+    const c = this.core, v = this.view, h = this.hud, T = h.T; this.hold = true; const fin = () => { this.hold = false; if (!this.on) return; const p = this.get(d.pid); c.moundDone(d); h.score(); if (d.k === 'change') { this.newP = false; this.after(0.4, () => h.pitcher(2.6, '後援投手')); } else h.tick(d.k === 'catcher' ? `${p.name}深呼吸，心跳慢了下來` : `教練暫停　本場第 ${c.nerve.tv[d.sd]} 次`, T[d.sd], 2.4); };
+    const go = () => { if (!this.on) return; if (this.sim || v.cine) return fin(); if (v.replay || this.cut || c.meter) return void setTimeout(go, 200); h.hideLower(); const cp = c.gs.sides[d.sd].order.find((o) => o.pos === 'C')?.pid; this.au.voice('time'); this.cine(mound, { ...d, names: { p: this.get(d.pid).name, c: this.get(cp)?.name || '捕手', n: d.np ? this.get(d.np).name : '' }, clock: (n, t) => h.mclk(n, t) }).then(fin); }; go();
   }
   tiredHint() { const c = this.core, gs = c.gs, p = this.get(gs.pitcher()); if (this.th === p.id || tired(p, gs.pitches()) < 0.42) return; this.th = p.id; this.after(1.8, () => this.hud.tick(`${p.name}體力下滑，按暫停可以換投`, this.hud.T[gs.fld], 3)); }
   // 大場面：等這球判定完，再切進雙方清空板凳的畫面
@@ -100,7 +108,10 @@ export class Match {
     if (end === 'call') { gs.callGame(); h.score(); c.set('over'); c.emit('over', { res: gs.result }); return 'over'; }
     if (end === 'susp') { w.resumeDay(c.frac()); h.wipe(h.T[1]); h.tick(`保留比賽續打　從${at}開始`, -1, 4); } c.wxNow(true); v.sky(0, true); this.au.scene('play'); return end;
   }
-  hook1(kind) { if (this.ctl.mode === 'solo' && this.pace !== 'full') { this.ffRun(kind); return true; } if (kind === 'half' && this.opt.cut && !this.view.cine) { this.cutaway(() => this.core.nextHalf()); return true; } if (kind === 'half') this.bring(true); return false; }
+  // 5 局下半結束：中場表演與整理場地
+  async midShow() { const gs = this.core.gs; if (this.mid5 || this.opt.cut === false || gs.innings < 7) return false; this.mid5 = true; this.hud.hideLower(); this.au.scene('mid'); await this.cine(show, { when: 'mid', kind: this.showK[1] }); if (this.on) this.au.scene('play'); return true; }
+  isMid() { const gs = this.core.gs; return !this.mid5 && this.opt.cut !== false && gs.innings >= 7 && gs.inn === 5 && gs.half === 1 && gs.halfOver() && !gs.over; }
+  hook1(kind) { if (kind === 'half' && this.isMid() && !this.view.cine) { this.midShow().then(() => { if (this.on && !this.hook1(kind)) this.core.nextHalf(); }); return true; } if (this.ctl.mode === 'solo' && this.pace !== 'full') { this.ffRun(kind); return true; } if (kind === 'half' && this.opt.cut && !this.view.cine) { this.cutaway(() => this.core.nextHalf()); return true; } if (kind === 'half') this.bring(true); return false; }
   cutaway(next) {
     const v = this.view, gs = this.core.gs, up = 1 - gs.bat, st = up === 1 ? (gs.inn % 2 ? v.st.stage.R : v.st.stage.L) : v.st.stage.A; this.cut = true; v.mode = 'cut'; const f = [Math.sin(st.ry), Math.cos(st.ry)], r = [f[1], -f[0]]; let t = 0, dn = false; const D = 3.2; v.cine = 'cut'; v.cineLv = up === 1 ? 1 : 0.3; v.cineLvA = up === 0 ? 1 : 0.3; const old = v.lastV; this.hud.skip(true, '略過'); this.hud.tick(`${gs.inn}局${gs.half ? '下' : '上'}結束　${TEAMS[this.hud.T[0]].nick} ${gs.score[0]}：${gs.score[1]} ${TEAMS[this.hud.T[1]].nick}`, this.hud.T[up], D); void old; this.au.scene('break');
     let lt = performance.now(); const step = () => { if (dn || !this.on) return; const nw = performance.now(); if (!this.paused) t += Math.min(0.1, (nw - lt) / 1000); lt = nw; const u = Math.min(1, t / D), a = -2.6 + 5 * u; v.look([st.x + f[0] * 8 + r[0] * a, st.y + 1.6 + u * 0.7, st.z + f[1] * 8 + r[1] * a], [st.x + r[0] * a * 0.3, st.y + 1.35, st.z + r[1] * a * 0.3], v.fovFor(40, 0.6), 60, t < 0.03); if (u >= 1) return this.cutD(); requestAnimationFrame(step); }; this.cutD = () => { if (dn) return; dn = true; this.cutD = null; this.cut = false; v.cine = null; v.lastV = ''; v.mode = ''; v.cineLv = v.cineLvA = null; this.hud.skip(false); this.au.scene('play'); this.bring(false); next(); this.after(0.01, () => this.bringLate()); }; requestAnimationFrame(step);
@@ -116,6 +127,7 @@ export class Match {
   async ffRun(kind, first = false) {
     const c = this.core, gs = c.gs, h = this.hud, v = this.view; let k = kind, open = false, forced = null, hc = first; const s = this.ctl.side; this.fast = false; this.sim = false;
     while (this.on) {
+      if (k === 'half' && this.isMid()) { h.ff(false); this.sim = false; v.cine = null; await this.midShow(); if (!this.on) return; open = false; }
       if (k === 'half') { gs.nextHalf(); hc = true; k = ''; c.setupHalf(); if (this.callUp()) hc = true; } c.wxNow(); if (c.wx.stop(c.wmin())) { h.ff(false); this.sim = false; v.cine = null; if ((await this.rainStop()) === 'over' || !this.on) return; open = false; } if (this.relevant()) break;
       if (!open) { open = true; this.sim = true; h.setMode('sim'); h.ff(true, this.out ? '比賽進行中' : '快轉到你的回合'); h.skip(true, '加快'); v.cine = 'sim'; v.look([v.port ? 0 : 14, 30, 34], [0, 0, -34], v.fovFor(46, 0.66), 2.2, false); v.cineLv = v.cineLvA = null; c.runners = []; this.au.scene('sim'); }
       const pos = this.myPos(), fp = gs.fld === s && pos && !['P', 'C', 'DH'].includes(pos) ? pos : null, bp = this.get(gs.batter().pid), inn = `${gs.inn}${gs.half ? '下' : '上'}`, sc = gs.score[0] + gs.score[1]; c.managePitcher(gs.outs === 0 && gs.paH === 0); const r = c.simOne(fp); if (r.focus) { forced = fp; break; }
