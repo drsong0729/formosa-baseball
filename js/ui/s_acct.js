@@ -9,7 +9,7 @@ const when = (at) => { const s = (Date.now() - at) / 1000; return s < 60 ? '剛�
 const SY = { busy: '同步中', ok: '已同步', err: '還沒同步' };
 export const face = (a, s = 44) => `<span class="av" style="width:${s}px;height:${s}px;font-size:${s * 0.46}px">${a.photo ? `<img src="${esc(a.photo)}" alt="" referrerpolicy="no-referrer" onerror="this.remove()">` : ''}${CL.signed() ? esc([...a.name][0] || '球') : '迷'}</span>`;
 // 標題畫面左上角的身分牌
-export const who = () => { const a = CL.acct; return `<button class="who" data-a="acct">${face(a)}<span><b>${esc(a.name)}</b><small>${!a.ready ? '讀取帳號中' : CL.signed() ? `雲端${SY[a.sync] || ''}` : CL.canGoogle() ? '點這裡用 Google 登入' : '紀錄只存在這台裝置'}</small></span></button>`; };
+export const who = () => { const a = CL.acct; return `<button class="acchip" data-a="acct">${face(a)}<span><b>${esc(a.name)}</b><small>${!a.ready ? '讀取帳號中' : CL.signed() ? `雲端${SY[a.sync] || ''}` : CL.canGoogle() ? '點這裡用 Google 登入' : '紀錄只存在這台裝置'}</small></span></button>`; };
 export async function google(app) {
   const guest = CL.guestHas(), ld = app.loading('Google 登入', '<p class="mut">請在跳出的視窗選擇帳號</p>'); ld.set(0.3); try { await CL.login(); ld.set(1); ld.done(); toast(`歡迎，${CL.acct.name}`); if (guest && CL.guestHas()) { const v = await modal({ title: '把一日球迷的進度帶進來？', html: '<p>這台裝置有登入前留下的存檔、紀錄與成就。帶進帳號後，換手機或電腦也能接著玩。</p>', acts: [{ t: '先不要', v: 'no' }, { t: '帶進我的帳號', v: 'yes', cls: 'pri' }] }); if (v === 'yes') { const r = CL.bringGuest(); toast(r.kept ? '帳號已經有球團或欄位滿了，放不下的留在一日球迷' : '已帶進你的帳號'); } } } catch (e) { ld.done(); toast(CL.msg(e)); } app.render();
 }
