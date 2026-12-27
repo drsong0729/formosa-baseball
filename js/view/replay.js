@@ -27,7 +27,12 @@ const bagHigh = (b, s) => { const [bx, bz] = BASES[b % 4], ox = -bx, oz = -D - b
 const runr = (a, s) => ({ n: '跑者鏡頭', cam: (v) => { const p = P(a), r = a.g.rotation.y, dx = Math.sin(r), dz = Math.cos(r); return { p: [p.x + dx * 5.2 - dz * s * 2.6, 1.5, p.z + dz * 5.2 + dx * s * 2.6], l: [p.x, 1.05, p.z], f: 34, k: 8 }; } });
 
 // 組鏡頭表。kind：hr／hit／out／base
-export function plan(v, kind, info = {}) {
+export function plan(v, kind, info = {}) { // 有跳接（或跳起來搆球）就一定要有那一段
+  const S = plan0(v, kind, info), n = v.rec.length; if (kind === 'hr' || !S.length) return S; const J = v.marks.filter((x) => x.k === 'jump').sort((a, b) => b.h - a.h)[0];
+  if (J && !S.some((q) => q.a <= J.i - 4 && q.b >= J.top + 6)) { const c = front(J.ac, v.rng.chance(0.5) ? 1 : -1), a = clamp(J.i - 14, 0, n - 3), b = clamp(J.top + 13, a + 4, n - 1); S.push({ a, b, sp: 0.45, cam: c.cam, name: '跳接' }); S.sort((x, y) => x.a - y.a); }
+  return S;
+}
+function plan0(v, kind, info = {}) {
   const n = v.rec.length, M = v.marks, S = [], g = v.rng, m = v.core.bat?.m || -1, sd = () => (g.chance(0.5) ? 1 : -1), one = (L) => { const q = L.filter((x) => x !== v.lastRp); v.lastRp = g.pick(q.length ? q : L); return v.lastRp; };
   const get = (k) => M.find((x) => x.k === k), all = (k) => M.filter((x) => x.k === k), add = (a, b, sp, c, hitAt) => { a = clamp(a, 0, n - 3); b = clamp(b, a + 4, n - 1); if (c) S.push({ a, b, sp, cam: c.cam, name: c.n, hitAt }); };
   const hit = get('hit'); const swingShot = (sp = 0.3, k = null) => hit && add(hit.i - 15, hit.i + 9, sp, swing[k || one(['low', 'side', 'back', 'top'])](m), hit.i);
@@ -41,7 +46,7 @@ export function plan(v, kind, info = {}) {
     const hm = all('run').at(-1); if (hm && !(b >= 2 && S.length > 2)) add(hm.i - 28, hm.i + 8, 0.6, bagLow(4, sd())); return S;
   }
   if (kind === 'out') {
-    const f = fl[0], a = f && who(v, f); if (f && a) { const air = f.k === 'out'; if (air) { if (f.dive || g.chance(0.5)) { add(f.i - 34, f.i + 5, 0.75, behind(a, sd())); add(f.i - 17, f.i + 13, 0.34, front(a, sd())); } else { swingShot(0.34); add(f.i - 24, f.i + 12, 0.42, front(a, sd())); } } else add(f.i - 14, f.i + (f.dive ? 20 : 17), f.dive ? 0.4 : 0.5, front(a, sd())); }
+    const f = fl[0], a = f && who(v, f); if (f && a) { const air = f.k === 'out', y0 = v.rec[clamp(f.i - 40, 0, n - 1)]?.a.find((w) => w[0] === a)?.[2] ?? 0, jump = v.rec.slice(Math.max(0, f.i - 10), f.i + 6).some((q) => (q.a.find((w) => w[0] === a)?.[2] ?? 0) > y0 + 0.14); /* 跳接一定要拍到起跳到落地 */ if (air || jump) { if (f.dive || jump || g.chance(0.5)) { add(f.i - 34, f.i + (jump ? 14 : 5), 0.75, behind(a, sd())); add(f.i - 17, f.i + 13, 0.34, front(a, sd())); } else { swingShot(0.34); add(f.i - 24, f.i + 12, 0.42, front(a, sd())); } } else add(f.i - 14, f.i + (f.dive ? 20 : 17), f.dive ? 0.4 : 0.5, front(a, sd())); }
     const gr = outs.filter((x) => x.how !== 'air' && x.how !== 'iff' && x.base); for (const o of gr.slice(0, 2)) add(o.i - 20, o.i + 8, gr.length > 1 ? 0.45 : 0.36, g.chance(0.6) ? bagLow(o.base, sd()) : bagHigh(o.base, sd())); if (gr.length === 1 && !a) add(gr[0].i - 18, gr[0].i + 8, 0.4, bagHigh(gr[0].base, sd())); return S;
   }
   if (kind === 'base') { const o = outs[0]; if (!o) return S; const b = o.base || info.base || 2; add(o.i - 26, o.i + 5, 0.6, bagHigh(b, sd())); add(o.i - 18, o.i + 10, 0.32, bagLow(b, sd())); }

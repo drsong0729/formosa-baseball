@@ -131,7 +131,7 @@ export class MatchCore {
     f.z += o * 1.2; f.act = 'ready'; f.at = this.t; f.face = 0;
   }
   // 撲接後在地上約一秒才站起來；身體前撲的距離算進位置，不會滑回原地
-  upDive(f) { const k = 0.72 * 1.2; f.x += Math.sin(f.face) * k; f.z += Math.cos(f.face) * k; [f.x, f.z] = this.F.clampIn(f.x, f.z, 0.6); f.act = 'ready'; f.at = this.t; f.vx = f.vz = 0; }
+  upDive(f) { const k = 0.72 * 1.2; f.x += Math.sin(f.face) * k; f.z += Math.cos(f.face) * k; [f.x, f.z] = this.F.clampIn(f.x, f.z, 0.6); f.act = 'ready'; f.at = this.t; f.vx = f.vz = 0; f.pre = null; }
   // 把球傳回給投手：捕手（或最後拿球的人）站定、投手快走回投手丘時才傳
   giveBack() {
     const B = this.ball, p = this.f.P, c = this.f.C; if (this.fast || !p || B.mode === 'throw' || (B.mode === 'held' && B.hold === p)) return;
@@ -411,7 +411,7 @@ export class MatchCore {
   }
   beginPlay(o) {
     this.play = { t0: this.t, uf: null, chase: null, thr: 0, errBy: null, outs: [], caught: false, airOut: false, landed: false, tEnd: 0, quiet: 0, moved: false, trace: [], ...o };
-    for (const k in this.f) this.f[k].dove = false; this.ret = null; this.landP(); this.set('inplay'); const P = this.play; if (o.kind === 'bip' && !o.fair) { const L = o.path.ev.land; P.dead0 = o.r.la <= 12 || this.F.beyondFoul(L.x, L.z) || !!o.path.ev.hr; }
+    for (const k in this.f) { this.f[k].dove = false; this.f[k].pre = null; } this.ret = null; this.landP(); this.set('inplay'); const P = this.play; if (o.kind === 'bip' && !o.fair) { const L = o.path.ev.land; P.dead0 = o.r.la <= 12 || this.F.beyondFoul(L.x, L.z) || !!o.path.ev.hr; }
     if (o.kind === 'bip') {
       const br = this.mkR(this.bat.pid, 0); br.isB = true; br.delay = this.bat.side === 'L' ? 0.3 : 0.38; if (o.r.bunt) br.delay = 0.12; br.goal = 1; this.runners.push(br);
       for (const r of this.runners) if (!r.isB) { r.u = r.stealing ? r.u : r.from + r.lead / BD; r.stealing = false; }
@@ -422,11 +422,11 @@ export class MatchCore {
   }
   // 計算每位野手能攔截的時間點，分配追球與補位
   icpt(f, path, tb, extraR = 0) {
-    const n = path.px.length, i0 = Math.max(0, Math.floor(tb * 60)), rr = Math.max(0, f.react - tb), hi = OF.includes(f.pos) ? 2.4 : 2.45, R = 0.7 + extraR, land = path.ev.land.t;
+    const n = path.px.length, i0 = Math.max(0, Math.floor(tb * 60)), rr = Math.max(0, f.react - tb), hi = OF.includes(f.pos) ? 2.4 : 2.45, R = 0.4 + extraR, land = path.ev.land.t;
     const lim = path.ev.dead ? Math.floor(path.ev.dead.t * 60) : n;
     for (let i = i0; i < Math.min(n, lim); i += 2) {
       const y = path.py[i]; if (y > hi) continue; const t = i / 60;
-      const d = Math.max(0, hypot(path.px[i] - f.x, path.pz[i] - f.z) - R), need = rr + d / f.spd + Math.min(0.24, d * 0.09);
+      const d = Math.max(0, hypot(path.px[i] - f.x, path.pz[i] - f.z) - R), need = rr + d / f.spd + Math.min(0.54, d * 0.168);
       if (tb + need <= t && y > 1.7 && t < land) { let q = -1; for (let e = i + 1; e < Math.min(n, lim, i + 16); e++) if (path.py[e] <= 1.64) { q = e; break; } if (q > 0 && q / 60 < land && hypot(path.px[q] - path.px[i], path.pz[q] - path.pz[i]) < 1.1) { i = q - 2; continue; } } // 高飛球等到胸口到眉心的高度再接，不必每球都跳
       if (tb + need <= t) { const j = Math.min(n - 1, i + 2), a = path.px[j] - path.px[i], b = path.pz[j] - path.pz[i], q = hypot(a, b), r = hypot(path.px[i], path.pz[i]) || 1, s = q > 0.1 ? 0.48 / q : 0, [hx, hz] = s ? [a * s, b * s] : [(path.px[i] / r) * 0.48, (path.pz[i] / r) * 0.48]; return { t, x: path.px[i], z: path.pz[i], sx: path.px[i] + hx, sz: path.pz[i] + hz, y, air: t < land, mg: t - tb - need }; }
     }
@@ -440,6 +440,11 @@ export class MatchCore {
     if (!L.length) { P.chase = null; this.coverAll(null); return; }
     const sc = (x) => x.ic.t + (x.ic.air ? -1.6 : 0) + (OF.includes(x.f.pos) && x.ic.air ? -0.35 : 0) + (x.f.pos === 'P' ? 0.12 : 0) - (x.f.pos === 'CF' && x.ic.air ? 0.1 : 0);
     L.sort((a, b) => sc(a) - sc(b)); const m = L[0]; P.chase = m.f; m.f.role = 'chase'; m.f.ic = m.ic;
+    // 差一點才搆得到的野手：全力衝過去撲。撲不到球就穿過去，由原本追球的人處理
+    if (P.kind === 'bip' && !P.missed && !P.errBy && !P.r?.bunt && path.ev.fair) {
+      let z = null; for (const k of INF) { const f = this.f[k]; if (!f || f === m.f || f.role !== 'idle' || f.stun > this.t) continue; const ic = this.icpt(f, path, tb, 1.55); if (!ic || ic.rest || ic.t > m.ic.t - 0.2 || ic.y > (ic.air ? 1.9 : 1.1)) continue; if (!z || ic.t < z.ic.t) z = { f, ic }; } if (z) { z.f.role = 'lunge'; z.f.ic = z.ic; }
+      if (OF.includes(m.f.pos) && !m.ic.air) { const ic = this.icpt(m.f, path, tb, 1.6); if (ic?.air && ic.y < 1.2 && this.rng.chance(0.2 + m.f.fld * 0.004)) m.f.ic = ic; }
+    }
     // 其他外野手補位
     const alt = L.slice(1).find((x) => OF.includes(x.f.pos)); if (alt && (OF.includes(m.f.pos) || m.ic.t > 1.6)) { alt.f.role = 'backup'; alt.f.ic = alt.ic; }
     if (!OF.includes(m.f.pos) && !m.ic.air) { const th = angOf(m.ic.x, m.ic.z), of = this.f[th < -12 ? 'LF' : th > 12 ? 'RF' : 'CF']; if (of && of.role === 'idle') { const ic = L.find((x) => x.f === of)?.ic; if (ic) { of.role = 'backup'; of.ic = ic; } } }
@@ -447,10 +452,10 @@ export class MatchCore {
   }
   coverAll(ch) {
     const f = this.f, free = (k) => f[k] && f[k] !== ch && f[k].stun <= this.t, P = this.play, th = P.path ? angOf(P.path.ev.land.x, P.path.ev.land.z) : 0;
-    const cv = (P.cover = {}), use = new Set(), put = (b, ks) => { for (const k of ks) if (free(k) && !use.has(k) && f[k].role !== 'backup') { cv[b] = f[k]; use.add(k); f[k].role = 'cover'; f[k].cb = b; return; } };
+    const cv = (P.cover = {}), use = new Set(), put = (b, ks) => { for (const k of ks) if (free(k) && !use.has(k) && f[k].role !== 'backup' && f[k].role !== 'lunge') { cv[b] = f[k]; use.add(k); f[k].role = 'cover'; f[k].cb = b; return; } };
     put(4, ['C', 'P', '1B']); put(1, ['1B', 'P', '2B']); put(3, ['3B', 'SS', 'P']); put(2, th < -2 || (P.kind !== 'bip' && this.bat.side === 'L') ? ['2B', 'SS', '1B'] : ['SS', '2B', '3B']);
     if (ch && OF.includes(ch.pos)) { // 轉傳手
-      const k = [th < 4 ? 'SS' : '2B', th < 4 ? '2B' : 'SS'].find((x) => free(x) && !use.has(x)); if (k) { f[k].role = 'cut'; P.cut = f[k]; }
+      const k = [th < 4 ? 'SS' : '2B', th < 4 ? '2B' : 'SS'].find((x) => free(x) && !use.has(x)); if (k && f[k].role !== 'lunge') { f[k].role = 'cut'; P.cut = f[k]; }
     }
     for (const k in f) if (f[k].role === 'idle' && k === 'P' && P.path && hypot(P.path.ev.land.x, P.path.ev.land.z) > 45) f[k].role = 'bk4';
   }
@@ -586,14 +591,15 @@ export class MatchCore {
   moveFielders(dt, T) {
     const P = this.play, B = this.ball;
     for (const k in this.f) {
-      const f = this.f[k]; if (f.stun > this.t || f.act === 'dive') { f.vx *= 0.9; f.vz *= 0.9; continue; }
+      const f = this.f[k]; if (f.act === 'dive') { if (!f.pre) { const q = Math.exp(-6.5 * dt); f.vx *= q; f.vz *= q; } f.x += f.vx * dt; f.z += f.vz * dt; [f.x, f.z] = this.F.clampIn(f.x, f.z, 0.6); continue; } /* 撲出去後在地上滑一小段 */
+      if (f.stun > this.t) { f.vx *= 0.9; f.vz *= 0.9; continue; }
       const user = this.isUserF(f), inp = hypot(this.mv.x, this.mv.z);
       if (user && inp > 0.15 && f.act !== 'throw' && !(B.hold === f && P.wind)) { f.manual = this.t; const s = f.spd * Math.min(1, inp); this.mvTo(f, f.x + (this.mv.x / inp) * 4, f.z + (this.mv.z / inp) * 4, dt, s, true); continue; }
       if (f.act === 'throw' && this.t - f.at < 0.35) { f.vx *= 0.85; f.vz *= 0.85; f.x += f.vx * dt; f.z += f.vz * dt; continue; }
       if (B.hold === f) { if (P.runB != null) { const [bx, bz] = bag(P.runB, 0.26); this.mvTo(f, bx, bz, dt, f.spd); } else if (P.tagR) { const [rx, rz] = pathPos(P.tagR.u); this.mvTo(f, rx, rz, dt, f.spd); } else { f.vx *= 0.86; f.vz *= 0.86; } continue; }
-      if (T < f.react * (f.role === 'chase' || f.role === 'backup' ? 1 : 1.2) && P.kind === 'bip') { f.act = 'ready'; continue; }
+      if (T < f.react * (f.role === 'chase' || f.role === 'backup' || f.role === 'lunge' ? 1 : 1.2) && P.kind === 'bip') { f.act = 'ready'; continue; }
       if (user && !this.assistField && f.role === 'chase' && B.mode === 'path') { if (f.manual && this.t - f.manual < 9) { f.vx *= 0.9; f.vz *= 0.9; continue; } }
-      if ((f.role === 'chase' || f.role === 'backup') && B.mode === 'path') {
+      if ((f.role === 'chase' || f.role === 'backup' || f.role === 'lunge') && B.mode === 'path') {
         const c = f.ic; if (!c) continue; let tx = c.sx ?? c.x, tz = c.sz ?? c.z;
         if (f.role === 'backup') { const r = hypot(tx, tz) || 1; tx += (tx / r) * 6; tz += (tz / r) * 6; }
         if (user && f.manual && this.t - f.manual < 0.35) continue;
@@ -618,24 +624,25 @@ export class MatchCore {
   tryCatch() {
     const P = this.play, B = this.ball; if (B.mode !== 'path') return; const tb = this.t - B.t0;
     for (const k in this.f) {
-      const f = this.f[k]; if (f.stun > this.t || tb < f.react * 0.8) continue;
-      const user = this.isUserF(f); if (!(f.role === 'chase' || f.role === 'backup' || f.role === 'cut' || user)) continue;
+      const f = this.f[k]; if (f.stun > this.t || tb < f.react * 0.8) continue; let dive = false; if (f.act === 'dive') { const q = f.pre; if (!q) continue; if (q.path !== B.path) { f.pre = null; continue; } if (this.t < q.t) continue; f.pre = null; dive = true; } /* 已經撲出去：等球到手套 */
+      const user = this.isUserF(f); if (!dive && !(f.role === 'chase' || f.role === 'lunge' || f.role === 'backup' || f.role === 'cut' || user)) continue;
       if (f.miss > this.t) continue;
       const d = hypot(B.x - f.x, B.z - f.z), R = 0.98, hi = 2.5;
-      const bs = P.landed ? 0 : 1; let dive = false;
-      if (d > R || B.y > hi) {
-        if (B.y > (bs ? 1.9 : 1.2) || d > 2.35 || f.role === 'cut' || P.kind === 'loose') { if (!(user && this.diveReq > this.t - 0.25 && d < 2.6 && B.y < 1.9)) continue; }
+      const bs = P.landed ? 0 : 1;
+      if (!dive && (d > R || B.y > hi)) {
+        if (d > 9) continue; const rq = user && this.diveReq > this.t - 0.25; let j = 0, bd = 99, S = null; for (let i = 0; i <= 13; i++) { const s = sampleAt(B.path, tb + i / 60), e = hypot(s[0] - f.x - (f.vx * i) / 60, s[2] - f.z - (f.vz * i) / 60); if (e < bd) { bd = e; j = i; S = s; } }
+        if (j > 12 || (bd <= R && S[1] <= hi)) continue; if (S[1] > (bs ? 1.9 : 1.2) || bd > 2.35 || f.role === 'cut' || P.kind === 'loose') { if (!(rq && bd < 2.6 && S[1] < 1.9)) continue; }
         // 撲接時機：球即將通過
-        const nx = sampleAt(B.path, tb + 0.07), nd = hypot(nx[0] - f.x, nx[2] - f.z); const closing = nd < d; if (closing && !(user && this.diveReq > this.t - 0.25)) continue;
-        if (!user && !this.rng.chance(0.55 + f.fld * 0.004)) { f.miss = this.t + 0.5; continue; } if (user && !(this.diveReq > this.t - 0.25) && !this.assistField) continue; dive = true;
+        if (!user && !this.rng.chance(0.55 + f.fld * 0.004)) { f.miss = this.t + 0.5; continue; } if (user && !rq && !this.assistField) continue;
+        { const dx = S[0] - f.x, dz = S[2] - f.z, e = hypot(dx, dz) || 1, n = sampleAt(B.path, tb + (j + 1) / 60), T = Math.max(j, 1) / 60, v = clamp((e - 1.4) / T, 1.2, 10); f.act = 'dive'; f.at = this.t; f.face = Math.atan2(dx, dz) - (f.lefty ? -0.24 : 0.24); /* 讓戴手套那一側對準球 */ f.vx = (dx / e) * v; f.vz = (dz / e) * v; if (j > 1) { f.pre = { t: this.t + j / 60, path: B.path, p: S, v: [n[0] - S[0], n[1] - S[1], n[2] - S[2]] }; continue; } } dive = true;
       }
       if (!dive) { const nx = sampleAt(B.path, tb + 1 / 60), nd = hypot(nx[0] - f.x, nx[2] - f.z); if (d > 0.56 && nd < d - 0.004 && !(bs && nx[1] < 0.4)) continue; } // 等球進到手套的位置再接
       const v = P.landed ? B.path.ev.land.v : 20, fl = clamp(f.fld, 5, 99) / 99;
-      let p = dive ? lerp(0.3, 0.82, fl) : bs ? lerp(0.987, 0.9995, fl) : lerp(0.979, 0.9985, fl) - clamp((v - 24) * 0.0007, 0, 0.012);
+      let p = dive ? lerp(0.16, 0.55, fl) : bs ? lerp(0.987, 0.9995, fl) : lerp(0.979, 0.9985, fl) - clamp((v - 24) * 0.0007, 0, 0.012);
       if (!dive && f.ic && f.ic.mg < 0.12 && f.role === 'chase') p -= 0.02;
-      if (this.rng.chance(p)) { if (dive) { f.dove = true; f.act = 'dive'; } else f.act = bs || B.y > 1.3 ? 'catch' : 'scoop'; f.at = this.t; return this.caught(f, bs, dive); }
+      if (this.rng.chance(p)) { if (dive) { f.dove = true; f.gt = this.t; } else { f.act = bs || B.y > 1.3 ? 'catch' : 'scoop'; f.at = this.t; } return this.caught(f, bs, dive); }
       // 漏接
-      f.miss = this.t + 0.7; f.stun = this.t + (dive ? UP : 0.45); f.act = dive ? 'dive' : 'fumble'; f.at = this.t; P.missed = true;
+      f.miss = this.t + 0.7; f.stun = this.t + (dive ? UP : 0.45); if (!dive) { f.act = 'fumble'; f.at = this.t; } P.missed = true;
       if (!dive && !P.errBy) { P.errBy = f.pid; P.errT = this.t; this.emit('error', { pid: f.pid, pos: f.pos }); }
       if (P.iff) { this.iffOut(); if (this.state !== 'inplay') return; }
       const a = this.rng.f(-0.9, 0.9), i = Math.min(B.path.px.length - 2, Math.floor(tb * 60)), vx = (B.path.px[i + 1] - B.path.px[i]) * 60, vz = (B.path.pz[i + 1] - B.path.pz[i]) * 60, k2 = dive ? 0.45 : 0.28;
@@ -645,12 +652,14 @@ export class MatchCore {
   caught(f, air, dive) {
     const P = this.play, B = this.ball; const foul = P.path?.ev.fair === false;
     if (foul && !air) return this.foulDead();
+    // 美技：第一時間撲到的球，而且夠強勁或會落地。隊友漏接、失誤、傳偏後的撲救只算補位
+    const i0 = clamp(Math.floor((this.t - B.t0) * 60), 1, (B.path?.px.length || 2) - 1), sp = B.path ? hypot(B.path.px[i0] - B.path.px[i0 - 1], B.path.pz[i0] - B.path.pz[i0 - 1]) * 60 : 0, nice = !!dive && !P.missed && !P.errBy && !P.thr && P.kind === 'bip' && (air || sp > 13);
     this.hold(f); P.cb = f; P.through ||= OF.includes(f.pos);
     if (air) {
-      P.caught = P.airOut = true; P.landed = true; const br = this.runners.find((r) => r.isB); br.out = true; P.outs.push({ pid: br.pid, from: 0, how: 'air', by: f.pid, t: this.t }); this.gs.bx(f.pid).f.po++; this.emit('out', { pid: br.pid, how: 'air', by: f.pid, pos: f.pos, dive, foul, n: this.gs.outs + P.outs.length }); if (dive) this.gs.bx(f.pid).f.hi++;
+      P.caught = P.airOut = true; P.landed = true; const br = this.runners.find((r) => r.isB); br.out = true; P.outs.push({ pid: br.pid, from: 0, how: 'air', by: f.pid, t: this.t }); this.gs.bx(f.pid).f.po++; this.emit('out', { pid: br.pid, how: 'air', by: f.pid, pos: f.pos, dive: nice, dv: !!dive, foul, n: this.gs.outs + P.outs.length }); if (nice) this.gs.bx(f.pid).f.hi++;
       for (const r of this.runners) if (!r.isB && !r.out && r.u > r.from + 0.004) r.mustRe = true; else if (!r.isB) r.tagged = true;
       if (this.gs.outs + P.outs.length >= 3) return this.endPlay();
-    } else { this.emit('field', { pid: f.pid, pos: f.pos, dive }); if (dive) this.gs.bx(f.pid).f.hi++; }
+    } else { this.emit('field', { pid: f.pid, pos: f.pos, dive: nice, dv: !!dive }); if (nice) this.gs.bx(f.pid).f.hi++; }
   }
   hold(f) { const B = this.ball, P = this.play; B.mode = 'held'; B.hold = f; B.path = null; if (P) { P.hT = this.t; P.tagD = 0.05 + Math.abs(this.rng.n(0, 0.1)); P.runB = null; P.tagR = null; P.wind = null; P.dec = null; } f.role = 'hold'; }
   dive() { this.diveReq = this.t; }
