@@ -179,7 +179,7 @@ export class MatchCore {
     const R = this.ros; if (!R) return; const p = this.f.P, b = this.bagP; R.t += dt; const go = (ph) => { R.ph = ph; R.t = 0; p.act = 'rosin'; p.at = this.t; p.vx = p.vz = 0; this.emit('rosin', { ph }); };
     if (R.skip && R.ph !== 'drop' && R.ph !== 'go') { R.skip = false; go('drop'); }
     if (R.ph === 'go') { if (R.skip) { this.ros = null; return; } const sx = b[0] - (p.lefty ? -0.24 : 0.24) * -1, sz = b[1] + 0.5; if (hypot(sx - p.x, sz - p.z) > 0.09 && R.t < 3) this.mvTo(p, sx, sz, dt, 1.9); else { p.face = Math.PI; go('pick'); } }
-    else if (R.ph === 'pick') { p.face = Math.PI; if (R.t > ROS.pick) go('toss'); }
+    else if (R.ph === 'pick') { p.face = Math.PI; if (R.t > ROS.pick) { this.chalk = { pid: p.pid, n: 0 }; go('toss'); } }
     else if (R.ph === 'toss') { p.face = p.lefty ? -0.5 : 0.5; if (R.t > ROS.toss) go('drop'); }
     else if (R.ph === 'drop') { if (!R.to) { const s = p.lefty ? 1 : -1; R.to = [p.x + s * (0.42 + this.rr.f(0, 0.25)), Math.min(p.z - 0.25, RUBBER - 0.85 - this.rr.f(0, 0.4))]; } if (R.t > ROS.drop) { this.bagP = R.to; this.ros = null; p.act = 'ready'; p.at = this.t; } }
   }
@@ -266,6 +266,7 @@ export class MatchCore {
     if (this.forced1) { const q = this.forced1; this.forced1 = null; e.x = q.e.x; e.y = q.e.y; e.v = q.e.v; this.plan = { kind: 'n', te: 0, dx: 0, dy: 0, tS: e.tc - SW.n, force: q.r }; }
     else if (!this.userBat()) this.aiSwing(e); else if (this.bunt) this.bat.act = 'bunt';
     this.bat.fx = null; if (this.bunt) this.bat.by = this.userBat() ? null : e.y;
+    const K = this.chalk; this.puffK = K && K.pid === this.f.P.pid ? [1, 0.68, 0.45, 0.27, 0.13][K.n++] || 0 : 0; // 手上的止滑粉逐球變少
     this.set('flight'); this.emit('release', { ...e });
   }
   // ── 打擊 ───────────────────────────
