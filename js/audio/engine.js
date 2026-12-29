@@ -40,7 +40,7 @@ export class Sound {
 
 // ── 比賽現場 ────────────────────────────────
 const R = (a) => a[(Math.random() * a.length) | 0];
-const DL = { bento: 1.42, miss: 1.44, mochi: 1.5, kout: 1.54, fruit: 1.58, dp: 1.5, more1: 1.61 + 0.6, more2: 1.64 + 0.6, kohim: 1.46, kohim2: 1.46, kolong: 1.61 + 2.25, kolong2: 1.74 }; // 兩好球守備應援（真人錄音）：每句佔的秒數；「再來一個好球」後停 0.6 秒，兩個「三～振！」之間停 2.25 秒
+const DL = { bento: 1.42, miss: 1.44, mochi: 1.5, kout: 1.54, fruit: 1.58, dp: 1.5, more1: 1.61 + 0.3, more2: 1.64 + 0.3, kohim: 1.46, kohim2: 1.46, kolong: 1.61 + 1, kolong2: 1.74 }; // 兩好球守備應援（真人錄音）：每句佔的秒數；「再來一個好球」後停 0.3 秒，兩個「三～振！」之間停 1 秒
 export class MatchAudio {
   constructor(S, { core, get, T, playoff, info }) { Object.assign(this, { S, core, get, T, playoff, info }); this.t = 0; this.q = []; this.fr = 0; this.sc = 'load'; this.tvT = 0; }
   get on() { return !!this.S.ctx; }
@@ -62,12 +62,12 @@ export class MatchAudio {
   async cheer(side, k) { const S = this.S; if (!this.on) return; const f = `c${this.T[side === 0 ? 1 : 0]}${k}`; this.stopCheer(0.25); const tk = this.ck; try { const o = await S.loop(f, S.cd, { g: side === 0 ? 1 : 0.66, fade: 0.05 }); if (tk !== this.ck || this.dead) return o.stop(0.05); S.ch = o; this.cs = side; this.cn = 0; this.kind = k; } catch { /* 略 */ } }
   stopCheer(f = 0.3) { this.ck = (this.ck || 0) + 1; this.S.ch?.stop(f); this.S.ch = null; }
   // 兩好球：守備方的現場喇叭喊一句、球迷接一句。同一打席輪流：再來一個好球 → 便當便當（一壘有人且未滿兩出局再加一組雙殺）→ 休息一球 → 重來
-  two(ft, wait = 1) { const n = (this.dn = (this.dn ?? -1) + 1) % 3; this.twoEnd(0.12); if (this.sc !== 'play' || n === 2) return; const gs = this.core.gs, L = n ? ['bento', 'miss', 'mochi', 'kout'] : ['more1', 'kohim', 'more2', 'kohim2', 'kolong', 'kolong2']; if (n && gs.bases[0] && gs.outs < 2) L.push('fruit', 'dp'); this.dc = { L, i: 0, t: -wait, nx: 0, ft, go: n ? 1.45 : 2.1, all: L.reduce((a, k) => a + DL[k], 0) }; }
+  two(ft, wait = 1) { const n = (this.dn = (this.dn ?? -1) + 1) % 3; this.twoEnd(); if (this.sc !== 'play' || n === 2) return; const gs = this.core.gs, L = n ? ['bento', 'miss', 'mochi', 'kout'] : ['more1', 'kohim', 'more2', 'kohim2', 'kolong', 'kolong2']; if (n && gs.bases[0] && gs.outs < 2) L.push('fruit', 'dp'); this.dc = { L, i: 0, t: -Math.max(wait, (this.vEnd || 0) - this.S.ctx.currentTime + 0.35), nx: 0, ft, go: n ? 2.5 : 2.8, all: L.reduce((a, k) => a + DL[k], 0) }; }
   twoLeft() { const q = this.dc; return q ? q.all - q.t : 0; }
   twoHold() { const q = this.dc; return !!q && q.all - q.t > q.go; } // 電腦投手等到快喊完才抬腿，最後一聲剛好跟著球進壘
-  twoEnd(f = 0.3) { const q = this.dc; if (!q) return; this.dc = null; q.end = true; if (f) q.s?.stop(f); } // f＝0：不再喊下一句，但正在喊的這句喊完
+  twoEnd(f = 0) { const q = this.dc; if (!q) return; this.dc = null; if (f) { q.end = true; q.s?.stop(f); } } // 這一球結束：正在喊的這句喊完，後面的不再播；只有離開比賽才會切斷（f＞0）
   twoRun(dt) {
-    const q = this.dc, S = this.S, o = S.ch, w = q && q.t > -0.4 ? 0.3 : 1; if (o && !o.dead && (o.w ?? 1) !== w) { o.w = w; o.vol((this.cs === 0 ? 1 : 0.66) * w, w < 1 ? 0.12 : 0.5); } if (!q) return; if (this.sc !== 'play') return this.twoEnd(); q.t += dt; if (q.t < q.nx - (q.i < q.L.length ? 0.06 : 0)) return; const k = q.L[q.i++]; if (!k) { this.dc = null; return; } const at = S.ctx.currentTime + Math.max(0, q.nx - q.t); q.nx = Math.max(q.nx, q.t) + DL[k]; // 提早一點排進聲音時鐘，間隔不受畫面更新率影響
+    const q = this.dc, S = this.S, o = S.ch, w = (q && q.t > -0.4) || S.ctx.currentTime < (this.vEnd || 0) ? 0.3 : 1; if (o && !o.dead && (o.w ?? 1) !== w) { o.w = w; o.vol((this.cs === 0 ? 1 : 0.66) * w, w < 1 ? 0.12 : 0.5); } if (!q) return; if (this.sc !== 'play') return this.twoEnd(); q.t += dt; if (q.t < q.nx - (q.i < q.L.length ? 0.06 : 0)) return; const k = q.L[q.i++]; if (!k) { this.dc = null; return; } const at = S.ctx.currentTime + Math.max(0, q.nx - q.t); q.nx = Math.max(q.nx, q.t) + DL[k]; this.vEnd = at + Math.min(DL[k], 1.66); // 提早一點排進聲音時鐘，間隔不受畫面更新率影響
     S.play('dc', k, { at, bus: 'cheer', g: q.ft === 0 ? 1.25 : 1, pan: q.ft === 0 ? 0.14 : -0.32 }).then((x) => { if (q.end) x?.stop(0.05); else q.s = x; }); this.onLine?.(k, q.ft, DL[k]);
   }
   chant() { // B 曲每輪第 24 拍起喊打者名字
@@ -80,7 +80,7 @@ export class MatchAudio {
     if (!this.on) return; const c = this.core, gs = c.gs, bt = gs.bat === 1 ? 0 : 1, ft = 1 - bt; if (this.sc === 'sim' && t !== 'over') return;
     if (t === 'half') { this.stopCheer(0.3); this.nf = true; if (gs.inn === gs.innings && gs.half === 1) this.tv('last', 2, 0.8); if (gs.inn > gs.innings && gs.half === 0) this.tv('extra', 2, 0.8); }
     if (t === 'batter') { this.stopCheer(0.4); const p = this.get(d.pid), i = gs.bi[gs.bat]; this.at(0.35, async () => { const s = await this.pa([['pa', 'no' + (i + 1)], ['pa', 'p' + d.pos]], p.name, bt === 0 ? 1 : 0.8); this.at(Math.max(0.2, s - 0.15), () => this.startSong()); }); if (gs.bases.every(Boolean)) this.tv('full', 1, 3.4); else if ((gs.bases[1] || gs.bases[2]) && Math.random() < 0.4) this.tv('risp', 1, 3.4); else if (gs.outs === 2 && Math.random() < 0.3) this.tv('out2', 1, 3.4); }
-    if (/^(hit|batter|half|over|mound|pitcher|time|hbp|balk)$/.test(t) || ((t === 'strike' || t === 'ball') && this.dc)) this.twoEnd(t === 'hit' ? 0.15 : (t === 'strike' && !d.k) || (t === 'ball' && !d.bb) ? 0 : 0.35); if (t === 'batter') this.dn = -1; if (gs.s === 2 && ((t === 'strike' && !d.k) || t === 'foul' || (t === 'ball' && !d.bb))) this.two(ft, gs.b === 3 && t === 'ball' ? 2.1 : 1);
+    if (/^(hit|batter|half|over|mound|pitcher|time|hbp|balk)$/.test(t) || ((t === 'strike' || t === 'ball') && this.dc)) this.twoEnd(); if (t === 'batter') this.dn = -1; if (gs.s === 2 && ((t === 'strike' && !d.k) || t === 'foul' || (t === 'ball' && !d.bb))) this.two(ft, gs.b === 3 && t === 'ball' ? 2.1 : 1);
     if (t === 'release') this.rel = 1; if (t === 'swing') this.sfx(d.kind === 'p' ? 'swing2' : 'swing', 0.8, { rate: 0.94 + Math.random() * 0.12 });
     if (t === 'strike' || t === 'ball') { this.sfx(c.pitch?.v > 143 ? 'mitt2' : 'mitt', 0.95, { rate: 0.94 + Math.random() * 0.12 }); if (d.tip) this.sfx('tip', 0.9); }
     if (t === 'strike') { this.at(0.2, () => this.um(d.k && !d.drop ? 'k' : 'strike', d.how === 'look' || d.k ? 1 : 0.75)); if (d.drop) this.stopCheer(0.2); else if (d.k) { this.stopCheer(0.5); this.crowd('roar2', ft, 1); this.crowd('aww', bt, 0.7); this.tv(d.how === 'look' ? ['kl1', 'kl2'] : ['ks1', 'ks2'], 3, 0.75); if (Math.random() < 0.5) this.at(1.2, () => this.S.play('cr', 'k', { bus: this.S.cd, g: ft === 0 ? 0.9 : 0.6, rev: 0.3 })); } else { if (c.pitch?.v >= 150 && Math.random() < 0.6) this.tv('fast', 1, 0.8); if (gs.s === 2 && Math.random() < 0.35 && ft === 0) this.at(0.9, () => this.S.play('cr', 'kta', { bus: this.S.cd, g: 0.8, rev: 0.3 })); } }
