@@ -29,6 +29,12 @@ export const guestHas = () => { const p = SV.prof('g'); return Object.keys(SV.al
 export function bringGuest() { const r = SV.adopt('g', acct.ns); mark('*'); tell(); return r; }
 export const msg = (e) => { const c = e?.code || ''; return /popup-closed|cancelled-popup/.test(c) ? '登入視窗關掉了，再按一次就可以' : /popup-blocked/.test(c) ? '瀏覽器擋住了登入視窗，請允許彈出視窗後再試' : /unauthorized-domain/.test(c) ? '這個網址還沒加到 Google 登入的授權網域' : /operation-not-supported|web-storage/.test(c) ? '這個瀏覽器不支援 Google 登入，請改用 Chrome 或 Safari 開啟' : /permission-denied/.test(c) ? '雲端拒絕了這次存取，請重新登入' : /unavailable|network|Failed to fetch/i.test(c + (e?.message || '')) ? '網路不穩，稍後會再試' : e?.message || '發生錯誤，請再試一次'; };
 
+// ── 意見回饋 ──
+// 這裡只決定要不要顯示管理畫面；真正的權限在 firestore.rules，改這行也讀不到資料
+const ADMIN = '4w4u3vfncw7d';
+export const isAdmin = () => acct.kind === 'google' && hash(acct.email.toLowerCase()) === ADMIN;
+export const fbSend = async (t) => (await google()).fbSend(t); export const fbList = async (a) => (await google()).fbList(a); export const fbDel = async (id) => (await google()).fbDel(id);
+
 // ── 同步 ──
 let line = Promise.resolve(); const inLine = (f) => { const p = line.then(f, f); line = p.catch(() => {}); return p; };
 const clean = (m) => { const { base, dirty, remote, ...o } = m; void base; void dirty; void remote; return JSON.parse(JSON.stringify(o)); };

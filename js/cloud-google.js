@@ -7,6 +7,10 @@ export async function make(cfg) {
     current: () => new Promise((r) => { const un = U.onAuthStateChanged(auth, (u) => { un(); r(u ? pick(u) : null); }, () => { un(); r(null); }); }),
     signIn: async () => { const p = new U.GoogleAuthProvider(); p.setCustomParameters({ prompt: 'select_account' }); return pick((await U.signInWithPopup(auth, p)).user); },
     signOut: () => U.signOut(auth),
+    // 意見回饋：登入的玩家只能送出，讀取與刪除只有管理員可以（由 firestore.rules 把關）
+    fbSend: (text) => { const u = auth.currentUser; if (!u) throw new Error('請先登入'); return F.addDoc(F.collection(db, 'feedback'), { uid: u.uid, name: (u.displayName || '').slice(0, 80), email: u.email || '', text, at: F.serverTimestamp() }); },
+    fbList: async (after, n = 30) => { const s = await F.getDocs(F.query(F.collection(db, 'feedback'), F.orderBy('at', 'desc'), ...(after ? [F.startAfter(after)] : []), F.limit(n))); return { rows: s.docs.map((d) => { const x = d.data(); return { id: d.id, name: x.name, email: x.email, text: x.text, at: x.at?.toMillis?.() || 0 }; }), last: s.docs.at(-1) || null, more: s.docs.length === n }; },
+    fbDel: (id) => F.deleteDoc(F.doc(db, 'feedback', id)),
     driver: (uid) => { const D = (k) => F.doc(db, 'users', uid, 'd', k); return { uid, CH: 700000, get: async (k) => { const s = await F.getDoc(D(k)); return s.exists() ? s.data() : null; }, put: (k, o) => F.setDoc(D(k), o), del: (k) => F.deleteDoc(D(k)) }; },
   };
 }
