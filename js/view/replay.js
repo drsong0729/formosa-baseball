@@ -27,7 +27,8 @@ const bagHigh = (b, s) => { const [bx, bz] = BASES[b % 4], ox = -bx, oz = -D - b
 const runr = (a, s) => ({ n: '跑者鏡頭', cam: (v) => { const p = P(a), r = a.g.rotation.y, dx = Math.sin(r), dz = Math.cos(r); return { p: [p.x + dx * 5.2 - dz * s * 2.6, 1.5, p.z + dz * 5.2 + dx * s * 2.6], l: [p.x, 1.05, p.z], f: 34, k: 8 }; } });
 
 // 組鏡頭表。kind：hr／hit／out／base
-export function plan(v, kind, info = {}) { // 有跳接（或跳起來搆球）就一定要有那一段
+export function plan(v, kind, info = {}) { const S = plan1(v, kind, info), n = v.rec.length; if (info.fan && S.length && n > 12) S.push({ a: n - 9, b: n - 3, sp: 6 / (FPS * 1.7), fan: info.fan, name: '看台反應', plain: true }); return S; }
+function plan1(v, kind, info) { // 有跳接（或跳起來搆球）就一定要有那一段
   if (kind === 'k') return planK(v, info);
   const S = plan0(v, kind, info), n = v.rec.length; if (kind === 'hr' || !S.length) return S; const J = v.marks.filter((x) => x.k === 'jump').sort((a, b) => b.h - a.h)[0];
   if (J && !S.some((q) => q.a <= J.i - 4 && q.b >= J.top + 6)) { const c = front(J.ac, v.rng.chance(0.5) ? 1 : -1), a = clamp(J.i - 14, 0, n - 3), b = clamp(J.top + 13, a + 4, n - 1); S.push({ a, b, sp: 0.45, cam: c.cam, name: '跳接' }); S.sort((x, y) => x.a - y.a); }

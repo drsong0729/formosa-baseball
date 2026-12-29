@@ -1,53 +1,136 @@
-// 觀眾：單一 InstancedMesh，頂點著色器負責起身、跳躍、揮加油棒；配色與動作依主客隊與攻守連動
+// 觀眾：每種髮型一批 InstancedMesh。頂點著色器負責坐站、手臂姿勢與看球，片段著色器畫五官、表情與衣服花樣
+// 座位分區：一壘側與右外野是主隊球迷，三壘側與左外野是客隊球迷，本壘後方兩隊都有
 import * as THREE from '../vendor/three.module.min.js';
 import { TEAMS } from '../data.js';
 import { rgb } from './build.js';
-import { RNG, clamp } from '../util.js';
+import { RNG, clamp, lerp } from '../util.js';
+import { fanGeo } from './fangeo.js';
 
-function fanGeo(low) {
-  const p = [], n = [], a = [], ix = []; // a：0 身體 1 頭 2 頭髮 3 左臂 4 右臂 5 左棒 6 右棒 7 褲
-  const add = (g, part, m) => { g.applyMatrix4(m); const P = g.attributes.position, N = g.attributes.normal, o = p.length / 3; for (let i = 0; i < P.count; i++) { p.push(P.getX(i), P.getY(i), P.getZ(i)); n.push(N.getX(i), N.getY(i), N.getZ(i)); a.push(part); } if (g.index) for (let i = 0; i < g.index.count; i++) ix.push(o + g.index.getX(i)); else for (let i = 0; i < P.count; i++) ix.push(o + i); };
-  const M = (x, y, z, sx = 1, sy = 1, sz = 1) => new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion(), new THREE.Vector3(sx, sy, sz));
-  add(new THREE.CylinderGeometry(0.13, 0.2, 0.44, low ? 5 : 7, 1, true), 0, M(0, 0.48, 0, 1, 1, 0.78));
-  if (!low) add(new THREE.BoxGeometry(0.34, 0.16, 0.42), 7, M(0, 0.2, 0.12)); add(new THREE.SphereGeometry(0.21, low ? 6 : 8, low ? 4 : 5), 1, M(0, 0.92, 0.01)); add(new THREE.SphereGeometry(0.232, low ? 6 : 8, low ? 2 : 3, 0, 6.2832, 0, 1.45), 2, M(0, 0.945, -0.025));
-  for (const s of [1, -1]) { add(new THREE.BoxGeometry(0.085, 0.36, 0.085), s > 0 ? 3 : 4, M(s * 0.215, 0.5, 0)); add(new THREE.BoxGeometry(0.075, 0.42, 0.075), s > 0 ? 5 : 6, M(s * 0.215, 0.16, 0)); }
-  const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3)); g.setAttribute('part', new THREE.Float32BufferAttribute(a, 1)); g.setIndex(ix); return g;
+const SKIN = ['#F3C9A5', '#F3C9A5', '#E9BC95', '#E9BC95', '#DDA87E', '#FBDCC0', '#FBDCC0', '#F7D3B4', '#F7D3B4', '#CD9870'], DARK = ['#17161B', '#221C1C', '#2B211E', '#1C1A22'], BROWN = ['#4A3226', '#5E3D28', '#6E4A30'], DYE = ['#A8703C', '#C99A56', '#8C4A3A', '#7A3550', '#B8A27E', '#4B5A8C', '#C97A9A'], GREY = ['#8E8C8C', '#B9B7B4', '#DAD8D4'];
+const CASUAL = ['#F2F4F5', '#2C3A4B', '#D8C7A6', '#7D8B98', '#C85A4A', '#3E6A8E', '#5C7F5A', '#E3B24A', '#1F2329', '#C9D6DE', '#A9C4B4', '#D9A7A0', '#6B4E71', '#EFE3CF', '#8A5A3C'];
+const isDark = (c) => c === '#1D1E2A' || c === '#1B1B22' || c === '#3A2416';
+export const MOOD = { calm: 0, hope: 1, joy: 2, wild: 3, down: 4, sad: 5 };
+
+// 是主隊球迷的機率：依座位相對本壘的方位
+export function homeOdds(s) { if (s.z0 === 'ofR') return 1; if (s.z0 === 'ofL') return 0; const a = Math.atan2(s.x, s.z + 6), k = clamp((Math.abs(a) - 0.5) / 0.22, 0, 1); return a > 0 ? lerp(0.5, 1, k) : lerp(0.5, 0, k); }
+
+const VERT = `attribute vec4 a, iP, iM, iS; attribute vec3 i1,i2,i3,i4,i5,i6; uniform float uT,uB,uW,uR; uniform vec4 uP1,uP2,uM0,uM1,uQ0,uQ1; uniform vec2 uC; uniform vec3 uSd,uSun,uAmb,uL; uniform float fogNear,fogFar;
+varying vec3 vC,vL,vX,vA,vH; varying float vF; flat varying vec4 vK; flat varying vec3 vG;
+float sd,beat,ph,ty,on,hold,v1,st; vec4 md;
+float h1(float k){ return fract(sd*k); }
+// 手的位置 H、棒子方向 D、手肘外張方向 B；s＝1 左手 -1 右手
+void hand(float s, float up, out vec3 H, out vec3 D, out vec3 B){
+  float k=sin(beat+ph), ak=abs(k); H=vec3(s*.115,.335,.24); D=normalize(vec3(-s*.3,.35,1.)); B=vec3(s*.5,-.75,-.3);
+  if(up>.001){ vec3 h,d; if(v1<.4){ h=vec3(s*(.05+.15*ak),1.0+.05*ak,.27); d=vec3(-s*.12,1.,.12); } else if(v1<.72){ h=vec3(s*(.05+.12*ak),.7+.03*ak,.3); d=vec3(-s*.12,1.,.3); } else { h=vec3(s*.2,.84+.17*s*k,.23); d=vec3(-s*.1,1.,.35); } if(abs(iM.z-2.)<.1) h=vec3(s*.26,1.21,.06+.05*k); H=mix(H,h,up); D=normalize(mix(D,d,up)); }
+  if(on>.001){ vec3 h=H,d=D,b=B; float t=uT;
+    if(ty<1.5){ if(v1<.36){ h=vec3(s*.125,.8,.2); d=vec3(s*.2,1.,.3); } else if(v1<.7){ h=vec3(s*.075,.66+.008*sin(t*22.),.24); d=vec3(-s*.1,1.,.25); } else if(s<0.){ h=vec3(-.2,.98,.33); d=vec3(0.,.55,1.); } }
+    else if(ty<2.5){ if(v1<.3){ h=vec3(s*(.03+.11*abs(sin(t*9.+sd*9.))),.76,.29); d=vec3(s*.15,1.,.1); } else if(v1<.68){ h=vec3(s*(.31+.02*sin(t*9.+sd*7.)),1.05+.05*sin(t*10.+sd*9.),.05); d=vec3(s*.2,1.,.05); } else if(s>0.){ h=vec3(.23,.98+.12*sin(t*8.+sd*9.),.14); d=vec3(.05,1.,.2); } else { h=vec3(-.19,.52,.18); } }
+    else if(ty<3.5){ float w=t*12.+sd*9.; if(v1<.55){ h=vec3(s*.3+.09*sin(w*.55),1.08+.05*sin(w+s),.04); d=vec3(.5*sin(w*.55),1.,.05); } else if(v1<.8){ h=vec3(s*.25,1.0+.14*sin(w*.9+s*1.5708),.12); d=vec3(s*.15,1.,.15); } else { h=vec3(s*(.04+.16*abs(sin(w*.6))),1.12,.17); d=vec3(-s*.15,1.,.05); } }
+    else if(ty<4.5){ if(v1<.34){ h=vec3(-s*.1,.52+s*.025,.21); d=vec3(-s,.15,.2); } else if(v1<.62&&s>0.){ h=vec3(.07,1.02,.2); d=vec3(.6,.5,-.3); b=vec3(1.,-.3,.2); } else { h=vec3(s*.13,.3,.27); d=vec3(-s*.2,-.4,1.); } }
+    else { if(v1<.46){ h=vec3(s*.17,1.09,.06); d=vec3(s*.35,.25,-1.); b=vec3(s,.15,.25); } else if(v1<.76){ h=vec3(s*.075,.86+.008*sin(t*7.),.225); d=vec3(s*.5,-.6,.5); } else if(s>0.){ h=vec3(.085+.015*sin(t*5.),.93,.215); d=vec3(0.,1.,.2); } else { h=vec3(-.13,.3,.26); d=vec3(.2,-.4,1.); } }
+    if(abs(iM.z-2.)<.1&&ty>1.5&&ty<3.5) h=vec3(s*.26,1.22+.04*sin(t*9.+sd*9.),.06);
+    H=mix(H,h,on); D=normalize(mix(D,d,on)); B=mix(B,b,on); }
 }
-const SKIN = ['#F3C9A5', '#E9BC95', '#DDA87E', '#FBDCC0'], HAIR = ['#17161B', '#221C1C', '#2B211E', '#4A3226', '#17161B'], CASUAL = ['#F2F4F5', '#2C3A4B', '#D8C7A6', '#7D8B98', '#C85A4A', '#3E6A8E', '#5C7F5A', '#E3B24A', '#1F2329', '#C9D6DE'];
-const isDark = (c) => c === '#1D1E2A' || c === '#1B1B22';
+void frame(vec3 d, out vec3 X, out vec3 Z){ X=normalize(cross(d,vec3(.02,.03,1.))); Z=cross(X,d); }
+void main(){ sd=iM.x; beat=uB*3.14159; ph=(sd-.5)*.55; v1=h1(7.31); float side=iM.y, part=a.x, slot=a.y; bool photo=iM.z>2.5;
+  // 這位球迷現在的心情：每個人反應快慢不同，還沒輪到的人維持上一個心情
+  md=side<.5?uM0:uM1; float dl=h1(17.3)*(md.x>2.5&&md.x<3.5?.22:.5), mt=uT-md.y-dl; if(mt<0.){ md=side<.5?uQ0:uQ1; mt=min(uT-md.y-dl,md.z+9.); } float ed=md.z+h1(5.13)*1.1, lv=smoothstep(0.,.2,mt)*(1.-smoothstep(ed-.3,ed+.25,mt)); ty=md.x; if(ty<.5||photo) lv=0.; on=lv*step(h1(29.7),md.w); float ex=step(h1(29.7),md.w*1.35+.12)*step(.4,lv)*ty;
+  float ch=mix(uC.x,uC.y,side), up=smoothstep(.12,.5,ch*1.15-h1(3.7)*.45), low=on*step(3.5,ty); if(photo) up=0.; float wv=uW<0.?0.:exp(-pow((atan(iP.x,-iP.z)-uW)*3.2,2.)); if(photo) wv=0.;
+  float hs=ty<1.5?step(.45,h1(3.1)):1.; st=max(max(up,wv),on*hs*step(ty,3.5)); st*=1.-low*.92; if(photo) st=0.;
+  float jp=on*(ty>1.5&&ty<2.5?.09*step(.35,v1):ty>2.5&&ty<3.5?.24:0.)*abs(sin(uT*(7.2+h1(2.3))+sd*6.)); float bo=abs(sin(beat+ph));
+  // 頭：看向球；失望時低頭，開心時抬頭
+  float c=cos(iP.w), s=sin(iP.w); vec3 to=uL-iP.xyz; float ly=atan(to.x*c-to.z*s,to.x*s+to.z*c), lp=atan(to.y-1.1,length(to.xz)); ly=clamp(ly,-1.05,1.05); lp=clamp(lp,-.35,.6); if(h1(11.9)>.82&&ex<.5&&up<.3){ ly=(h1(4.1)>.5?1.:-1.)*.75+.15*sin(uT*.7+sd*9.); lp=0.; } /* 有些人和隔壁聊天 */
+  float hy=ly, hp=-lp, hr=(sin(uT*.6+sd*20.)*.04+sin(beat*.5+ph)*.09*up); if(on>.01){ float t=uT; if(ty<1.5) hp-=.08*on; else if(ty<2.5) hp-=.14*on; else if(ty<3.5){ hp-=.22*on; hr+=.14*sin(t*6.+sd*9.)*on; } else if(ty<4.5){ hp=mix(hp,.2,on); hy=mix(hy,ly*.35+.1*sin(t*1.6+sd*9.),on); } else { hp=mix(hp,.21,on); hy=mix(hy,.28*sin(t*3.+sd*9.),on*.8); } }
+  float low8=0.; if(photo){ low8=smoothstep(.86,.89,fract(uT*.045+h1(6.7)))*(1.-smoothstep(.97,.995,fract(uT*.045+h1(6.7)))); hy=0.; hp=low8*.45-i4.y; hr=0.; }
+  vec3 p=position, n=normal, wl=vec3(0.); vX=p;
+  if(part>.5&&part<1.5){ vec3 q=p-vec3(0.,.72,0.); vX=(p-vec3(0.,${0.915},0.))/${0.205}; float cr=cos(hr),sr=sin(hr); q.xy=vec2(q.x*cr-q.y*sr,q.x*sr+q.y*cr); n.xy=vec2(n.x*cr-n.y*sr,n.x*sr+n.y*cr); float cp=cos(hp),sp=sin(hp); q.yz=vec2(q.y*cp-q.z*sp,q.y*sp+q.z*cp); n.yz=vec2(n.y*cp-n.z*sp,n.y*sp+n.z*cp); float cy=cos(hy),sy=sin(hy); q.xz=vec2(q.x*cy+q.z*sy,-q.x*sy+q.z*cy); n.xz=vec2(n.x*cy+n.z*sy,-n.x*sy+n.z*cy); p=q+vec3(0.,.72,0.); }
+  else if((part>2.5&&part<6.5)||(part>8.5&&part<9.5)){ float lf=mod(part,2.)>.5?1.:-1.; vec3 H,D,B; if(photo){ vec3 o=vec3(0.,-.2,.03)*low8; H=lf>0.?vec3(.03,.815,.47)+o:vec3(-.11,.85,.27)+o; D=vec3(0.,1.,0.); B=vec3(lf*.7,-.8,0.); H.y+=H.z*i4.y; } else hand(lf,max(up,wv),H,D,B);
+    if(part<4.5){ vec3 S=vec3(lf*.155,.645,0.), m=H-S; float L=max(.44,length(m)), dd=length(m); vec3 dr=m/max(dd,.01); B-=dr*dot(B,dr); B=normalize(B+vec3(0.,-.001,0.)); vec3 E=S+m*.5+B*sqrt(max(0.,L*L-dd*dd))*.5; float t=a.w; vec3 d=t<.5?normalize(E-S):normalize(H-E); vec3 C=t<.5?mix(S,E,t*2.):mix(E,H,(t-.5)*2.); vec3 X,Z; frame(d,X,Z); p=C+X*p.x+Z*p.z; n=X*n.x+Z*n.z; }
+    else if(part<6.5){ if(abs(iM.z-1.)>.1) p=H; else { vec3 X,Z; frame(D,X,Z); p=H+D*(a.w*.46-.04)+X*p.x+Z*p.z; n=X*n.x+Z*n.z; } }
+    else { if(abs(iM.z-2.)>.1) p=H; else { vec3 H2,D2,B2; hand(-lf,max(up,wv),H2,D2,B2); vX=vec3(p.x*2.,p.y*2.,0.); float u=p.x+.5; if(lf<0.) u=1.-u; vec3 A=mix(H2,H,u); float dn=.5-p.y; p=A+vec3(0.,-dn*.2,.035+.02*sin(uT*8.+u*7.+sd*9.)*st); p.x+=(u-.5)*.1; n=vec3(0.,0.,1.); } } }
+  else if(part>6.5&&part<7.5) p.z=mix(p.z,position.y<.13?p.z-.2:p.z*.35,st);
+  else if(part>7.5&&part<8.5){ p+=vec3(0.,-.2,.03)*low8; p.y+=p.z*i4.y; }
+  // 身體前傾與起身
+  float ln=low*.16+(on*step(ty,1.5)*.07); if(part<6.5||part>8.5&&part<9.5){ p.z+=ln*max(0.,p.y-.25)*1.2; p.y-=low*.035; }
+  float h=st*.17+bo*.07*up*(1.-on)+jp; float sw=sin(beat*.5+ph*.5)*.07*up*(1.-on)+sin(uT*5.+sd*9.)*.05*on*step(2.5,ty)*step(ty,3.5); if(!photo){ p.x+=sw*p.y; if(part>6.5&&part<7.5&&position.y<.13) p.y+=jp; else p.y+=h; } p*=iM.w; float yw=iP.w; if(photo) yw+=.09*sin(uT*.35+sd*20.)+.04*sin(uT*.9+sd*7.); if(photo&&part>6.5&&part<7.5) yw=iP.w+i4.x*.8; c=cos(yw); s=sin(yw); vec3 w=vec3(p.x*c+p.z*s,p.y,-p.x*s+p.z*c)+iP.xyz; vec3 nn=normalize(vec3(n.x*c+n.z*s,n.y,-n.x*s+n.z*c));
+  // 顏色
+  float wd=iS.w; bool lsv=wd>9.5; vec3 sk=i2; vec3 col=slot<.5?i1:slot<1.5?i2:slot<2.5?i3:slot<3.5?i6:slot<4.5?i4:slot<5.5?vec3(0.):slot<6.5?i5:slot<7.5?vec3(.018,.018,.022):slot<8.5?vec3(.78,.77,.72):slot<9.5?vec3(.22,.23,.25):slot<10.5?(abs(iS.x-6.)<.1?i5:i1):(lsv?(abs(iS.x-6.)<.1?i5:i1):i2);
+  if(slot>4.5&&slot<5.5){ float q=mod(wd,10.); col=q<.5?vec3(.05,.075,.14):q<1.5?vec3(.012,.013,.018):q<2.5?vec3(.42,.33,.22):q<3.5?vec3(.13,.2,.34):vec3(.5,.5,.5); }
+  float kd=a.z, pn=step(h1(13.7),uR); if(pn>.5&&(part<.5||(part>2.5&&part<4.5&&a.w<.87))){ float q=h1(41.3); vec3 pc=q<.4?vec3(.86,.9,.95):q<.7?vec3(.95,.78,.16):q<.87?vec3(.2,.45,.78):vec3(.82,.3,.36); col=mix(col,pc,.86); kd=0.; }
+  if(part>3.5&&part<4.5||part>2.5&&part<3.5){ if(abs(iS.x-1.)<.1&&slot>9.5&&slot<10.5&&a.w>.3&&pn<.5) col=i5; }
+  float l=max(dot(nn,uSd),0.); float ao=part<.5||part>6.5&&part<7.5?mix(.62,1.,smoothstep(.2,.6,position.y)):1.; vL=(uAmb*(1.05+.12*nn.y)+uSun*l*.95)*ao; vC=col; vA=i5; vH=i3; vK=vec4(kd,ex,sd,iS.x); vG=vec3(iS.y,iS.z,photo?1.:0.);
+  vec4 mv=viewMatrix*vec4(w,1.); vF=smoothstep(fogNear,fogFar,-mv.z); gl_Position=projectionMatrix*mv; if(dot(vec4(w,1.),uP1)<0.||dot(vec4(w,1.),uP2)<0.) gl_Position=vec4(2.,2.,2.,1.); }`;
+
+const FRAG = `varying vec3 vC,vL,vX,vA,vH; varying float vF; flat varying vec4 vK; flat varying vec3 vG; uniform vec3 fogColor; uniform float uT;
+float aa; float S(float d){ return 1.-smoothstep(-aa,aa,d); } // d<0 在圖形內
+float el(vec2 p, vec2 r){ return (length(p/r)-1.)*min(r.x,r.y); }
+vec3 face(vec3 c){ if(vX.z<.1) return c; vec2 p=vX.xy; aa=max(fwidth(p.x)+fwidth(p.y),.004)*.55; if(aa>.4) return c; float e=vK.y, sd=vK.z, fd=1.-smoothstep(.2,.4,aa); vec3 o=c, ink=vec3(.022,.016,.018), red=vec3(.24,.02,.025), hair=min(vH*.6,vec3(.1,.075,.06)); vec2 q=vec2(abs(p.x)-(.33+.05*fract(sd*3.3)),p.y-.02); float ew=.085+.03*fract(sd*8.9), eh=.13+.06*fract(sd*6.1);
+  o=mix(o,vec3(.75,.2,.17),.32*S(el(vec2(q.x-.17,p.y+.24),vec2(.17,.1)))*(e>1.5&&e<3.5?1.:fract(sd*23.)>.6?.8:.25)); // 腮紅
+  if(vG.y>.5&&vG.y<1.5){ float b=S(max(p.y+.3-.12*smoothstep(.4,.75,abs(p.x)),0.02-length(p-vec2(0.,-.42))+.12)); o=mix(o,hair,b*.38); } if(vG.y>1.5&&vG.y<2.5) o=mix(o,hair,S(el(p-vec2(0.,-.29),vec2(.2,.045)))*.85); // 鬍子
+  if(vG.y>2.5){ float b=S(max(abs(q.x-.24)-.13,abs(abs(p.y+.2)-.055)-.03)); o=mix(o,vA,b*.95); } // 臉上的彩繪
+  float br=e<.5?0.:e<1.5?.1:e<3.5?.05:0., tl=e>4.5?-.55:e>3.5?-.35:e>.5&&e<1.5?0.:.08; if(e>3.5) tl=-tl; float bw=p.x*sign(p.x); o=mix(o,hair,S(max(abs(p.y-(.3+br+(e>3.5?-(bw-.33)*.55:-(bw-.33)*.12)))-.028-.012*fract(sd*9.7),abs(q.x)-.135))); // 眉毛
+  if(e<.5){ bool bl=fract(uT*.23+sd*7.)>.965; if(bl) o=mix(o,ink,S(max(abs(q.y)-.022,abs(q.x)-.1))); else { o=mix(o,ink,S(el(q,vec2(ew,eh)))); o=mix(o,vec3(1.),S(length(q-vec2(-.02,.055))-.034)); } float m=abs(p.y+.43-1.1*p.x*p.x); o=mix(o,ink,S(max(m-.022,abs(p.x)-.15))); }
+  else if(e<1.5){ o=mix(o,vec3(.95),S(el(q,vec2(.155,.19)))); o=mix(o,ink,S(length(q)-.085)); o=mix(o,vec3(1.),S(length(q-vec2(-.02,.03))-.03)); float m=S(el(p-vec2(0.,-.47),vec2(.1,.14))); o=mix(o,red,m); }
+  else if(e<3.5){ float w=e>2.5?1.25:1.; if(e>2.5&&fract(sd*31.)>.6){ float g=abs(q.x*sign(p.x)*sign(p.x)); float f=abs(abs(q.y)-.55*(q.x+.12)*1.)-.026; o=mix(o,ink,S(max(f,abs(q.x)-.12))); } else o=mix(o,ink,S(max(abs(q.y-.06+4.6*q.x*q.x)-.028,abs(q.x)-.14))); vec2 r=vec2(.25,.26)*w; float my=p.y+.29; float m=max(el(vec2(p.x,my),r),my); o=mix(o,red,S(m)); o=mix(o,vec3(.93),S(max(m+.012,-my-.075))); o=mix(o,vec3(.72,.2,.2),S(max(m+.02,el(vec2(p.x,my+.24*w),vec2(.15,.1))))); }
+  else if(e<4.5){ o=mix(o,ink,S(max(el(q,vec2(ew,eh*.9)),q.y-.02))); o=mix(o,ink,S(max(abs(q.y-.025)-.022,abs(q.x)-.13))); float m=abs(p.y+.5+1.7*p.x*p.x-.05); o=mix(o,ink,S(max(m-.024,abs(p.x)-.15))); }
+  else { o=mix(o,ink,S(max(abs(q.y+.03-3.6*q.x*q.x)-.027,abs(q.x)-.135))); float tr=S(max(abs(q.x)-.045,max(p.y+.06,-(p.y+.62+.1*sin(uT*4.+sd*20.))))); o=mix(o,vec3(.42,.72,.95),tr*.85*step(.35,fract(sd*19.))); float my=p.y+.56; float m=max(el(vec2(p.x,my),vec2(.17,.17)),-my); o=mix(o,red,S(m)); }
+  if(vG.x>.5&&vG.x<1.5){ float g=S(abs(length(q*vec2(1.,1.08))-.2)-.022); g=max(g,S(max(abs(p.y-.05)-.02,abs(p.x)-.15))); o=mix(o,vec3(.03,.03,.04),g); } if(vG.x>1.5){ float g=S(el(q-vec2(0.,0.),vec2(.23,.18))); g=max(g,S(max(abs(p.y-.08)-.025,abs(p.x)-.3))); o=mix(o,vec3(.015,.017,.022),g); o=mix(o,vec3(.35,.42,.5),S(max(abs(q.x+q.y*.6+.05)-.025,abs(q.y)-.1))*.6); }
+  return mix(c,o,fd*smoothstep(.1,.3,vX.z)); }
+vec3 shirt(vec3 c){ vec3 p=vX; float k=vK.w; aa=max(fwidth(p.x)+fwidth(p.y),.0008)*.6; if(aa>.12) return c; vec3 o=c; bool f=p.z>0.; if(p.y>.7) return k>2.5&&k<3.5?mix(vA,vec3(1.),.3):c*.9;
+  if(k<.5){ if(f) o=mix(o,vA,S(max(abs(p.y-.52)-.035,abs(p.x)-.065))*step(.45,fract(vK.z*37.))); }
+  else if(k<1.5){ if(f){ o=mix(o,vA,S(abs(p.x)-.007)*.9); float w=floor((p.x+.12)*25.); o=mix(o,vA,S(max(abs(p.y-.535-.02*p.x)-.026,abs(p.x)-.115))*step(.2,fract((p.x+.12)*25.))); if(p.x<0.) o=mix(o,vA,S(max(abs(p.y-.45)-.03,abs(p.x+.06)-.02))); } else { o=mix(o,vA,S(max(abs(p.y-.46)-.075,abs(abs(p.x)-.045)-.026))); o=mix(o,vA,S(max(abs(p.y-.6)-.016,abs(p.x)-.09))); } o=mix(o,vA,S(abs(p.y-.27)-.012)); o=mix(o,vA,S(.63-p.y)*S(p.y-.655)); }
+  else if(k<2.5) o=mix(o,vA,S(abs(fract(p.y*9.)-.5)*.111-.026)); else if(k<3.5){ if(f){ o=mix(o,mix(vA,vec3(1.),.35),S(abs(p.x)-.05+.05*(p.y-.4))); o*=1.-.35*S(abs(abs(p.x)-.055+.05*(p.y-.4))-.006); } }
+  else if(k<4.5){ float g=step(.5,fract(p.x*11.))+step(.5,fract(p.y*11.)); o=mix(o,vA,g*.42); } else if(k<5.5){ float b=f?min(max(abs(p.x)-.1,p.y-.55),abs(abs(p.x)-.085)-.02):max(abs(p.x)-.1,p.y-.5); o=mix(o,vA,max(S(b),S(p.y-.38))); if(f) o=mix(o,vec3(.8,.7,.3),S(length(vec2(abs(p.x)-.085,p.y-.545))-.012)); }
+  else if(k<6.5){ if(f) o=mix(o,vA,S(length(p.xy-vec2(0.,.52))-.045)*.8); } else { if(f){ o=mix(o,vA,S(max(abs(p.x)-.012,.54-p.y))); o=mix(o,vA,S(.655-p.y)*.9); } }
+  return o; }
+void main(){ vec3 c=vC; float k=vK.x; if(k>.5&&k<1.5) c=face(c); else if(k>1.5&&k<2.5) c=shirt(c); else if(k>2.5&&k<3.5){ float g=abs(vX.y-.72-.1*vX.x)/.3; c=c*(.86+.24*smoothstep(-.6,.9,vX.y))*(1.+.5*max(0.,1.-g*g)*step(.0,vX.z+.3))+vec3(.012)*max(0.,1.-g*g); } else if(k>3.5&&k<4.5){ float g=max(abs(vX.y)-.62,abs(vX.x)-.8); aa=max(fwidth(vX.x),fwidth(vX.y)); c=mix(vA,vC,S(-g-.1)*.0+step(.0,-g)*1.); c=mix(c,vA,S(max(abs(vX.y)-.24,abs(abs(vX.x)-.28)-.16))); } else if(k>4.5){ if(vX.z>.6&&vX.y>.2){ aa=max(fwidth(vX.x)+fwidth(vX.y),.01)*.6; c=mix(c,vA,S(length(vec2(vX.x,vX.y-.6))-.15)); } }
+  gl_FragColor=vec4(mix(c*vL,fogColor,vF),1.);
+  #include <colorspace_fragment>
+}`;
 
 export class Crowd {
-  constructor(st, { home, away, fill = 0.7, max = 4200, playoff = false, low = false, seed = 5 } = {}) {
-    const rng = new RNG(seed), rz = Object.values(st.stage || {}), S = st.seats.filter((s) => !rz.some((q) => { const dx = s.x - q.x, dz = s.z - q.z, f = dx * Math.sin(q.ry) + dz * Math.cos(q.ry), l = dx * Math.cos(q.ry) - dz * Math.sin(q.ry); return Math.abs(l) < 7.6 && f > -4.4 && f < 3; })), H = TEAMS[home], A = TEAMS[away]; const pic = []; const total = S.length, want = Math.min(max, Math.round(total * fill)); const ord = rng.shuffle(S.map((_, i) => i));
-    // 前排與應援區優先坐滿
-    ord.sort((a, b) => key(S[a]) - key(S[b])); function key(s) { return s.row * 0.05 + (s.z0 === 'up' ? 1.2 : s.z0 === 'in' ? 0 : 0.45) + ((s.x * 13.7 + s.z * 7.3) % 1 + 1) % 1 * 1.5; }
-    const n = Math.min(want, total), sel = ord.slice(0, n); const pos = new Float32Array(n * 4), c1 = new Float32Array(n * 3), c2 = new Float32Array(n * 3), c3 = new Float32Array(n * 3), c4 = new Float32Array(n * 3), mis = new Float32Array(n * 4);
-    sel.forEach((si, i) => {
-      const s = S[si]; let side; // 0 主 1 客 0.5 中立
-      const left = s.x < 0; const r = rng.next(); if (s.z0 === 'ofL') side = r < 0.84 ? 1 : r < 0.94 ? 0.5 : 0; else if (s.z0 === 'ofR') side = r < 0.72 ? 0 : 0.5; else if (playoff) side = left ? (r < 0.8 ? 1 : 0.5) : r < 0.84 ? 0 : 0.5; else { const th = Math.atan2(s.x, -s.z); const pocket = !st.ofP && left && th > -1.25; const by3 = left && s.z > -36 && s.x < -6; side = pocket || by3 ? (r < (pocket ? 0.8 : 0.64) ? 1 : r < 0.84 ? 0.5 : 0) : r < 0.68 ? 0 : r < 0.72 ? 1 : 0.5; }
-      const T = side === 1 ? A : H; let sh; if (side === 0.5) sh = rng.pick(CASUAL); else { const q = rng.next(); sh = side === 0 ? (q < 0.52 ? '#FBFBFA' : q < 0.86 ? T.c1 : T.c2) : q < 0.66 ? T.c1 : q < 0.86 ? '#FBFBFA' : T.c2; }
-      const cap = rng.chance(side === 0.5 ? 0.25 : 0.55), st2 = isDark(T.c1) ? T.c2 : T.c1; pos.set([s.x, s.y, s.z, s.r + rng.f(-0.12, 0.12)], i * 4); c1.set(rgb(sh), i * 3); c2.set(rgb(rng.pick(SKIN)), i * 3); c3.set(rgb(cap ? (side === 0.5 ? rng.pick(CASUAL) : T.cap) : rng.pick(HAIR)), i * 3); c4.set(rgb(side === 0.5 ? '#FFFFFF' : rng.chance(0.75) ? st2 : isDark(T.c2) ? '#FFFFFF' : T.c2), i * 3); mis.set([rng.next(), side, side === 0.5 ? 0 : rng.chance(0.62) ? 1 : 0, rng.f(1.14, 1.36)], i * 4); void pic;
-    });
-    const g = fanGeo(low); g.instanceCount = n; g.setAttribute('iP', new THREE.InstancedBufferAttribute(pos, 4)); g.setAttribute('i1', new THREE.InstancedBufferAttribute(c1, 3)); g.setAttribute('i2', new THREE.InstancedBufferAttribute(c2, 3)); g.setAttribute('i3', new THREE.InstancedBufferAttribute(c3, 3)); g.setAttribute('i4', new THREE.InstancedBufferAttribute(c4, 3)); g.setAttribute('iM', new THREE.InstancedBufferAttribute(mis, 4));
-    const L = st.S || {}; const sd = new THREE.Vector3(...(L.sd || [0.3, 1, 0.4])).normalize();
-    this.u = { uT: { value: 0 }, uB: { value: 0 }, uC: { value: new THREE.Vector2(0.2, 0.2) }, uE: { value: new THREE.Vector2(0, 0) }, uSd: { value: sd }, uSun: { value: new THREE.Vector3(...rgb(L.sun || '#ffffff')).multiplyScalar((L.si || 2.4) / 3.1) }, uAmb: { value: new THREE.Vector3(...rgb(L.hs || '#dddddd')).multiplyScalar((L.hi || 1.5) / 3.0 * (st.time === 'night' ? 1.55 : st.time === 'dome' ? 1.3 : 1.1)) }, fogColor: { value: new THREE.Color(L.fog || '#8899aa') }, fogNear: { value: 200 }, fogFar: { value: 900 }, uW: { value: -1 }, uK: { value: 0 }, uR: { value: 0 }, uP1: { value: new THREE.Vector4(0, 0, 0, 1) }, uP2: { value: new THREE.Vector4(0, 0, 0, 1) } };
-    this.mat = new THREE.ShaderMaterial({ uniforms: this.u, vertexShader: `attribute float part; attribute vec4 iP; attribute vec3 i1,i2,i3,i4; attribute vec4 iM; uniform float uT,uB,uW,uK,uR; uniform vec4 uP1,uP2; uniform vec2 uC,uE; uniform vec3 uSd,uSun,uAmb; uniform float fogNear,fogFar; varying vec3 vC; varying float vF;
-void main(){ float sd=iM.x, ch=mix(uC.x,uC.y,iM.y), ex=mix(uE.x,uE.y,iM.y); if(iM.y==.5){ch*=.35; ex=max(uE.x,uE.y)*.7;} float up=smoothstep(.12,.5,ch*1.15-sd*.45); float jump=step(sd*.8,ex); float stand=max(up,jump); 
- vec3 p=position; float beat=uB*3.14159; float ph=(sd-.5)*.55; float bo=abs(sin(beat+ph)); 
- float arm=0.; float clap=0.; if(part>2.5&&part<6.5){ float left=mod(part,2.)>.5?1.:-1.; float rest=.18; float cheerA=mix(2.0,2.85,.5+.5*sin(beat+ph)); float drumA=1.35+.5*sin(beat+ph); float a=mix(rest,mix(drumA,cheerA,step(.35,fract(sd*7.3+uK*.5))),up); a=mix(a,2.75+.25*sin(uT*11.+sd*9.),jump); float wv=uW<0.?0.:exp(-pow((atan(iP.x,-iP.z)-uW)*3.2,2.)); a=mix(a,2.9,wv); stand=max(stand,wv); 
-  vec3 q=p-vec3(left*.215,.66,0.); float f=mix(.35,.9,up); float ca=cos(a),sa=sin(a); q=vec3(q.x, q.y*ca, -q.y*sa); float o=left*(1.-abs(sin(beat+ph))*f)*.12*stand; q.x+=o; p=q+vec3(left*.215,.66,0.); if(part>4.5&&(iM.z<.5||stand<.15)) p=vec3(0.,.5,0.); }
- if(part>6.5) p.z=mix(p.z,p.z*.35,stand); float h=stand*.17+bo*.075*up+jump*abs(sin(uT*8.+sd*6.))*.2; float sw=sin(beat*.5+ph*.5)*.07*up; p.x+=sw*p.y; p.y+=h; p*=iM.w; float c=cos(iP.w),s=sin(iP.w); vec3 w=vec3(p.x*c+p.z*s,p.y,-p.x*s+p.z*c)+iP.xyz; vec3 nn=vec3(normal.x*c+normal.z*s,normal.y,-normal.x*s+normal.z*c);
- vec3 col=part<.5?i1:part<1.5?i2:part<2.5?i3:part<4.5?mix(i1,i2,step(position.y,.47)):part<6.5?i4:vec3(.14,.17,.23); float pn=step(fract(sd*13.7),uR); if(pn>.5&&part<4.5&&!(part>.5&&part<1.5)&&!(part>2.5&&position.y<.47)){ float q=fract(sd*41.3); vec3 pc=q<.4?vec3(.86,.9,.95):q<.7?vec3(.95,.78,.16):q<.87?vec3(.2,.45,.78):vec3(.82,.3,.36); col=mix(col,pc,.86); } float l=max(dot(nn,uSd),0.); vC=col*(uAmb*1.05+uSun*l*.95); vec4 mv=viewMatrix*vec4(w,1.); vF=smoothstep(fogNear,fogFar,-mv.z); gl_Position=projectionMatrix*mv; if(dot(vec4(w,1.),uP1)<0.||dot(vec4(w,1.),uP2)<0.) gl_Position=vec4(2.,2.,2.,1.); }`,
-      fragmentShader: `varying vec3 vC; varying float vF; uniform vec3 fogColor; void main(){ gl_FragColor=vec4(mix(vC,fogColor,vF),1.);\n#include <colorspace_fragment>\n}` });
-    this.mesh = new THREE.Mesh(g, this.mat); this.mesh.frustumCulled = false; this.n = n; this.cheer = [0.2, 0.2]; this.exc = [0, 0]; this.tc = [0.2, 0.2];
+  constructor(st, { home, away, fill = 0.7, max = 4200, q = 1, seed = 5 } = {}) {
+    const rng = new RNG(seed), rz = Object.values(st.stage || {}), loc = (s, q) => { const dx = s.x - q.x, dz = s.z - q.z; return [dx * Math.sin(q.ry) + dz * Math.cos(q.ry), dx * Math.cos(q.ry) - dz * Math.sin(q.ry)]; }, H = TEAMS[home], A = TEAMS[away];
+    const S = st.seats.filter((s) => !rz.some((q) => { const [f, l] = loc(s, q); return Math.abs(l) < 7.6 && f > -4.4 && f < 3; })); const want = Math.min(max, Math.round(S.length * fill)), key = (s) => s.row * 0.05 + (s.z0 === 'up' ? 1.2 : s.z0 === 'in' ? 0 : 0.45) + ((((s.x * 13.7 + s.z * 7.3) % 1) + 1) % 1) * 1.5; // 前排與應援區優先坐滿
+    const ord = rng.shuffle(S.map((_, i) => i)).sort((a, b) => key(S[a]) - key(S[b])).slice(0, want), L = ord.map((i) => S[i]); const shots = this.photos(st, rng, q < 2, loc, S); for (const s of shots) if (s.seat) { const i = L.indexOf(s.seat); if (i >= 0) L.splice(i, 1); }
+    const G = new Map(), put = (k, d, o, z) => { const q = k + d + z; if (!G.has(q)) G.set(q, { k, d, L: [] }); G.get(q).L.push(o); }; this.lod = [0, 0, 0]; const sec = (s) => (s.z0 === 'ofR' ? 'a' : s.z0 === 'ofL' ? 'b' : Math.abs(Math.atan2(s.x, s.z + 6)) < 0.95 ? 'c' : s.x > 0 ? 'd' : 'e'); // 依區域分批，鏡頭外的整批不畫
+    for (const s of L) { const d = s.z0 === 'up' ? 0 : s.z0 === 'in' ? (s.row < NR[q][0] ? 2 : s.row < NR[q][1] ? 1 : 0) : s.row < NR[q][2] ? 1 : 0, o = this.fan(rng, s, rng.chance(homeOdds(s)) ? 0 : 1, H, A); let k = o.kind; if (d < 2) k = { spiky: 'short', bald: 'short', bun: 'bob', twin: 'pony', caplong: 'cap' }[k] || k; if (!d && k === 'bucket') k = 'cap'; put(k, d, o, sec(s)); this.lod[d]++; }
+    for (const s of shots) { const o = this.fan(rng, s, s.side, H, A); o.m = [rng.next(), s.side, 3, rng.f(1.2, 1.34)]; o.kind = 'photo'; o.r = s.r; o.tw = s.tw; o.pt = s.pt; put('photo', 2, o, s.side); }
+    const e = st.S || {}, v4 = (...q) => ({ value: new THREE.Vector4(...q) }); this.u = { uT: { value: 0 }, uB: { value: 0 }, uC: { value: new THREE.Vector2(0.2, 0.2) }, uM0: v4(0, -99, 0, 0), uM1: v4(0, -99, 0, 0), uQ0: v4(0, -99, 0, 0), uQ1: v4(0, -99, 0, 0), uL: { value: new THREE.Vector3(0, 1.2, -9) }, uSd: { value: new THREE.Vector3(...(e.sd || [0.3, 1, 0.4])).normalize() }, uSun: { value: new THREE.Vector3(...rgb(e.sun || '#ffffff')).multiplyScalar((e.si || 2.4) / 3.1) }, uAmb: { value: new THREE.Vector3(...rgb(e.hs || '#dddddd')).multiplyScalar((e.hi || 1.5) / 3.0 * (st.time === 'night' ? 1.55 : st.time === 'dome' ? 1.3 : 1.1)) }, fogColor: { value: new THREE.Color(e.fog || '#8899aa') }, fogNear: { value: 200 }, fogFar: { value: 900 }, uW: { value: -1 }, uR: { value: 0 }, uP1: v4(0, 0, 0, 1), uP2: v4(0, 0, 0, 1) };
+    this.mat = new THREE.ShaderMaterial({ uniforms: this.u, vertexShader: VERT, fragmentShader: FRAG, side: THREE.DoubleSide }); this.mesh = new THREE.Group(); this.geos = []; this.n = 0; this.tri = 0;
+    for (const { k, d, L: q } of G.values()) { const g = k === 'photo' ? fanGeo('cap', 2, true) : fanGeo(k, d), n = q.length, bs = new THREE.Box3().setFromPoints(q.map((o) => new THREE.Vector3(o.x, o.y + 0.8, o.z))); const set = (nm, c, f) => { const b = new Float32Array(n * c); q.forEach((o, i) => b.set(f(o), i * c)); g.setAttribute(nm, new THREE.InstancedBufferAttribute(b, c)); }; set('iP', 4, (o) => [o.x, o.y, o.z, o.r]); set('iM', 4, (o) => o.m); set('iS', 4, (o) => o.s); o6.forEach((c, i) => set('i' + (i + 1), 3, (o) => (k === 'photo' && i === 3 ? [o.tw, o.pt, 0] : rgb(o[c])))); // 拍照的人沒有加油棒，這一欄改放腿的方向與鏡頭俯仰
+      g.instanceCount = n; g.boundingSphere = bs.getBoundingSphere(new THREE.Sphere()); g.boundingSphere.radius += 1.6; const m = new THREE.Mesh(g, this.mat); this.mesh.add(m); this.geos.push(g); this.n += n; this.tri += (g.index.count / 3) * n; }
+    this.shots = shots.length; this.spots = [0, 1].map((k) => { const q = st.stage?.[k ? 'L' : 'R'], T = []; if (q) for (const [r0, d0, d1] of [[3, 12, 24], [2, 10, 40], [0, 8, 99]]) { for (const s of L) { if (s.z0 !== 'in' || s.row < r0 || s.row > 4 || homeOdds(s) !== 1 - k || Math.abs(Math.atan2(s.x, s.z + 6)) < 0.95) continue; const l = Math.abs(loc(s, q)[1]); if (l > d0 && l < d1 && !rz.some((o) => o !== q && Math.abs(loc(s, o)[1]) < 12 && Math.abs(loc(s, o)[0]) < 14)) T.push(s); } if (T.length > 5) break; } return T; }); // 拍觀眾反應用的位置
+    this.cheer = [0.2, 0.2]; this.tc = [0.2, 0.2]; this.md = [{ k: 0, e: -9, p: 0 }, { k: 0, e: -9, p: 0 }]; this.look = new THREE.Vector3(0, 1.2, -9); this.lk = this.look.clone();
+  }
+  // 一位球迷的長相與穿著。side：0 主隊 1 客隊
+  fan(rng, s, side, H, A) {
+    const T = side ? A : H, fem = rng.chance(0.47), age = rng.next(), old = age > 0.91, kid = age < 0.09, q = rng.next(), tc = isDark(T.c1) ? T.c2 : T.c1, t2 = isDark(T.c2) ? '#FFFFFF' : T.c2; let sh, alt, pat; // 花樣見著色器 shirt()
+    if (q < 0.52) { pat = 1; const w = side ? rng.chance(0.3) : rng.chance(0.66); sh = w ? '#FBFBFA' : T.c1; alt = w ? (isDark(T.c1) && rng.chance(0.5) ? T.c2 : T.c1) : isDark(T.c2) ? '#FFFFFF' : T.c2; } else if (q < 0.66) { pat = rng.pick([0, 0, 6, 7]); sh = rng.pick([T.c1, T.c1, T.c2, '#FBFBFA']); alt = sh === T.c1 ? t2 : sh === T.c2 ? (isDark(T.c2) ? '#FFFFFF' : T.c1) : T.c1; } else { pat = rng.pick([0, 0, 2, 3, 3, 4, 5, 6, 7]); sh = rng.pick(CASUAL); do alt = rng.pick(CASUAL); while (alt === sh); }
+    const hc = old ? rng.pick(GREY) : rng.chance(0.62) ? rng.pick(DARK) : rng.chance(0.62) ? rng.pick(BROWN) : rng.pick(DYE), hat = rng.next(); let kind; if (hat < 0.3) kind = fem && rng.chance(0.75) ? 'caplong' : 'cap'; else if (hat < (fem ? 0.38 : 0.34)) kind = 'bucket'; else kind = fem ? rng.pick(kid ? ['twin', 'pony', 'bob'] : old ? ['curly', 'bob', 'curly', 'bun'] : ['long', 'long', 'long', 'bob', 'bob', 'pony', 'pony', 'bun', 'twin', 'curly']) : old ? rng.pick(['bald', 'bald', 'short']) : rng.pick(['short', 'short', 'short', 'short', 'spiky', 'spiky', 'curly', 'bald']);
+    const team = q < 0.66 || rng.chance(0.5), prop = rng.next() < (q < 0.66 ? 0.7 : 0.35) ? 1 : rng.chance(0.3) ? 2 : 0, gl = rng.next() < 0.24 ? 1 : rng.chance(0.05) ? 2 : 0, fc = !fem && !kid && rng.chance(old ? 0.35 : 0.16) ? (rng.chance(0.4) ? 1 : 2) : q < 0.66 && rng.chance(0.2) ? 3 : 0;
+    return { kind, x: s.x, y: s.y, z: s.z, r: s.r + rng.f(-0.12, 0.12), c1: sh, c2: rng.pick(SKIN), c3: hc, c4: rng.chance(0.75) ? tc : t2, c5: alt, c6: team ? T.cap : rng.pick(CASUAL), m: [rng.next(), side, prop, kid ? rng.f(0.96, 1.08) : fem ? rng.f(1.13, 1.27) : rng.f(1.2, 1.36)], s: [pat, gl, fc, rng.i(0, 4) + (pat === 3 || rng.chance(0.16) ? 10 : 0)] };
+  }
+  // 應援台周邊座位上拿長鏡頭相機（大砲）的球迷：坐在位子上，上半身轉向啦啦隊
+  photos(st, rng, low, loc, S) {
+    const out = [], cap = low ? 7 : 10; for (const [k, side] of [['R', 0], ['L', 1]]) { const q = st.stage?.[k]; if (!q) continue; const c = []; // 左側、右側、後方各一群，越靠近應援台越多
+      for (const s of S) { if (s.z0 !== 'in' || s.row > 9) continue; const [f, l] = loc(s, q), al = Math.abs(l), z = al > 7.5 ? (l > 0 ? 1 : 0) : 2; if (al > 13 || f > 3 || (z < 2 ? s.row > 5 : f < -8.5)) continue; c.push({ s, z, w: (z < 2 ? (al - 7.5) * 0.55 + s.row * 0.4 : (-f - 4.4) * 0.8 + 0.6) + rng.f(0, 3) }); }
+      c.sort((a, b) => a.w - b.w); const n = [0, 0, 0], got = []; for (const { s, z } of c) { if (n[z] >= (z < 2 ? cap : cap * 0.6) || got.some((o) => Math.hypot(o.x - s.x, o.z - s.z) < 0.8)) continue; n[z]++; const t = rng.f(-4, 4), tx = q.x + Math.cos(q.ry) * t, tz = q.z - Math.sin(q.ry) * t, r = Math.atan2(tx - s.x, tz - s.z), d = Math.hypot(tx - s.x, tz - s.z); got.push({ ...s, seat: s, side, r, tw: Math.atan2(Math.sin(s.r - r), Math.cos(s.r - r)), pt: (q.y + 0.95 - s.y - 1.1) / d }); } out.push(...got); }
+    return out;
   }
   // 天色與雨衣
   setEnv(E) { const u = this.u, k = 1.1 + 0.45 * E.nt; u.uSun.value.set(...E.sun).multiplyScalar(E.si / 3.1); u.uAmb.value.set(...E.hs).multiplyScalar((E.hi / 3) * k); u.uSd.value.copy(E.dir); u.fogColor.value.setRGB(E.fog[0], E.fog[1], E.fog[2], 'srgb-linear'); u.fogNear.value = E.near; u.fogFar.value = E.far; }
   setRain(k) { this.u.uR.value += (k - this.u.uR.value) * 0.02; }
-  // 應援熱度（0~1）與爆發（跳起歡呼秒數）
-  setCheer(h, a) { this.tc[0] = h; this.tc[1] = a; }
-  burst(side, sec = 2.5, k = 1) { this.exc[side] = Math.max(this.exc[side], sec); this.bk = k; }
+  setCheer(h, a) { this.tc[0] = h; this.tc[1] = a; } // 應援熱度 0~1
+  // 心情：side 0 主 1 客；k 見 MOOD；sec 秒數；w 有多少比例的人反應；p 優先序（全壘打時不會被一般事件蓋掉）
+  mood(side, k, sec = 2.5, w = 1, p = 1) { const u = this.u, m = this.md[side], t = u.uT.value; if (t < m.e && p < m.p) return; const a = u['uM' + side].value, b = u['uQ' + side].value; if (m.k === k && t < m.e) { a.z = Math.max(a.z, t - a.y + sec); a.w = Math.max(a.w, w); } else { b.copy(a); a.set(k, t, sec, w); } m.k = k; m.e = t + sec; m.p = p; }
+  burst(side, sec = 2.5, w = 1) { this.mood(side, sec >= 6 ? MOOD.wild : MOOD.joy, sec, w, sec >= 6 ? 3 : 1); }
+  get exc() { const t = this.u.uT.value; return this.md.map((m) => (m.k === MOOD.joy || m.k === MOOD.wild ? Math.max(0, m.e - t) : 0)); } // 還要高興幾秒
+  calm() { for (const i of [0, 1]) { this.md[i].e = -9; this.mood(i, 0, 0, 0, 0); } }
+  watch(x, y, z) { this.lk.set(x, y, z); } // 大家看向哪裡
   wave() { this.wt = 0; }
-  update(dt, beat) { const u = this.u; u.uT.value += dt; u.uB.value = beat; for (const i of [0, 1]) { this.cheer[i] += (this.tc[i] - this.cheer[i]) * Math.min(1, dt * 1.6); this.exc[i] = Math.max(0, this.exc[i] - dt); } u.uC.value.set(...this.cheer); u.uE.value.set(clamp(this.exc[0] * 1.4, 0, 1) * (this.bk || 1), clamp(this.exc[1] * 1.4, 0, 1) * (this.bk || 1)); if (this.wt != null) { this.wt += dt; u.uW.value = -3.4 + this.wt * 1.5; if (this.wt > 4.6) { this.wt = null; u.uW.value = -1; } } }
-  dispose() { this.mesh.geometry.dispose(); this.mat.dispose(); }
+  update(dt, beat) { const u = this.u; u.uT.value += dt; u.uB.value = beat; for (const i of [0, 1]) this.cheer[i] += (this.tc[i] - this.cheer[i]) * Math.min(1, dt * 1.6); u.uC.value.set(...this.cheer); this.look.lerp(this.lk, 1 - Math.exp(-7 * dt)); u.uL.value.copy(this.look); if (this.wt != null) { this.wt += dt; u.uW.value = -3.4 + this.wt * 1.5; if (this.wt > 4.6) { this.wt = null; u.uW.value = -1; } } }
+  dispose() { for (const g of this.geos) g.dispose(); this.mat.dispose(); }
 }
+// 前幾排用細緻模型：[近看, 中等, 外野中等]，依畫質
+const NR = [[0, 2, 0], [0, 4, 1], [4, 9, 3]], o6 = ['c1', 'c2', 'c3', 'c4', 'c5', 'c6'];
