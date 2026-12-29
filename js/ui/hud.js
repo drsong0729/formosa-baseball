@@ -53,7 +53,7 @@ export class Hud {
   tick(t, team = -1, sec = 2.2) { const e = this.e.tick; e.textContent = t; e.style.setProperty('--c', team >= 0 ? lead(team) : '#D8232A'); e.classList.add('show'); clearTimeout(this.tk); this.tk = setTimeout(() => e.classList.remove('show'), sec * 1000); }
   lower(html, sec = 3) { const e = this.e.lt; e.innerHTML = html; e.classList.add('show'); clearTimeout(this.lk); this.lk = setTimeout(() => e.classList.remove('show'), sec * 1000); }
   // 重播標示與轉場
-  rpl(name, sp = 1) { const e = this.e.rpl; e.hidden = !name; this.root.classList.toggle('rep', !!name); if (name) { e.lastChild.textContent = `${name}${sp < 0.5 ? '　慢動作' : ''}`; e.classList.remove('in'); void e.offsetWidth; e.classList.add('in'); } }
+  rpl(name, sp = 1) { const e = this.e.rpl; e.hidden = !name; this.root.classList.toggle('rep', !!name); if (name) { e.lastChild.textContent = `${name}${sp < 0.5 && !(this.view.port && name.length > 14) ? '　慢動作' : ''}`; e.classList.remove('in'); void e.offsetWidth; e.classList.add('in'); } }
   wipe(team) { const e = this.e.wipe, T = TEAMS[team] || TEAMS[0]; e.style.setProperty('--a', T.c1); e.style.setProperty('--b', T.c2); e.classList.remove('go'); void e.offsetWidth; e.classList.add('go'); }
   hideLower() { clearTimeout(this.lk); this.e.lt.classList.remove('show'); }
   img(p) { return `<canvas class="por" width="160" height="160" data-por="${p.id}" style="--c:${lead(this.core.gs.sides[0].order.some((o) => o.pid === p.id) || this.core.gs.used[0].includes(p.id) ? this.T[0] : this.T[1])}"></canvas>`; }

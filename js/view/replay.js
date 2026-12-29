@@ -28,6 +28,7 @@ const runr = (a, s) => ({ n: '跑者鏡頭', cam: (v) => { const p = P(a), r = a
 
 // 組鏡頭表。kind：hr／hit／out／base
 export function plan(v, kind, info = {}) { // 有跳接（或跳起來搆球）就一定要有那一段
+  if (kind === 'k') return planK(v, info);
   const S = plan0(v, kind, info), n = v.rec.length; if (kind === 'hr' || !S.length) return S; const J = v.marks.filter((x) => x.k === 'jump').sort((a, b) => b.h - a.h)[0];
   if (J && !S.some((q) => q.a <= J.i - 4 && q.b >= J.top + 6)) { const c = front(J.ac, v.rng.chance(0.5) ? 1 : -1), a = clamp(J.i - 14, 0, n - 3), b = clamp(J.top + 13, a + 4, n - 1); S.push({ a, b, sp: 0.45, cam: c.cam, name: '跳接' }); S.sort((x, y) => x.a - y.a); }
   return S;
@@ -52,4 +53,17 @@ function plan0(v, kind, info = {}) {
   if (kind === 'base') { const o = outs[0]; if (!o) return S; const b = o.base || info.base || 2; add(o.i - 26, o.i + 5, 0.6, bagHigh(b, sd())); add(o.i - 18, o.i + 10, 0.32, bagLow(b, sd())); }
   return S;
 }
-export const planLen = (S) => S.reduce((t, s) => t + (s.b - s.a) / (FPS * s.sp), 0);
+export const planLen = (S) => S.reduce((t, s) => t + (s.dur || (s.b - s.a) / (FPS * s.sp)), 0);
+
+// 三振：追球 → 打者正側面 → 主審後上方。時間軸用比賽時間（秒），球的位置直接由球路算出來，慢動作才不會抖
+function planK(v, info) {
+  const e = info.e, X = v.rec, n = X.length, m = v.core.bat?.m || -1, tc = e.t0 + e.T, te = e.t0 + e.T * 1.066, at = (t) => { let j = 0; while (j < n - 2 && X[j + 1].ct <= t) j++; return j; }, S = []; if (!n || X[0].ct > e.t0 + 0.08) return S;
+  const pt = `${info.name}　${e.v} km/h`, sh = (seg, name, cam, o = {}) => { const L = seg.map(([t0, t1, d]) => [Math.max(t0, X[0].ct), Math.min(t1, X[n - 1].ct), d]).filter((q) => q[1] - q[0] > 0.02); if (!L.length) return; const a = at(L[0][0]), b = at(L.at(-1)[1]) + 1, dur = L.reduce((t, q) => t + q[2], 0); S.push({ a, b, dur, seg: L, sp: 0.2, name, cam, e, te, ...o }); };
+  // 1 跟在球後面飛向本壘，最後停在打者前方
+  sh([[e.t0 - 0.1, e.t0, 0.35], [e.t0, tc - 0.02, 2.0], [tc - 0.02, te + 0.1, 0.75]], `追球鏡頭　${pt}`, (q, b) => { const u = clamp((b.z + 16.8) / 16, 0, 1), s = -m, z = Math.min(b.z - lerp(1.9, 2.8, u), -2.8); return { p: [b.x * 0.8 + s * lerp(0.95, 0.55, smooth(u)), b.y * 0.8 + lerp(0.7, 0.52, u), z], l: [b.x * 0.92, b.y * 0.94, Math.max(b.z + 0.9, z + 3)], f: q.port ? lerp(27, 24, u) : lerp(38, 35, u), k: 26 }; }, { trace: 0.09 });
+  // 2 站在打者正面的側邊，看揮棒和球進手套
+  sh([[tc - 0.3, tc - 0.12, 0.7], [tc - 0.12, tc + 0.1, 1.9], [tc + 0.1, tc + 0.42, 0.7]], `打者正面　${pt}`, (q, b, u) => ({ p: [-m * lerp(6.0, 5.5, u), 1.3, lerp(-1.5, -1.1, u)], l: [m * 0.35, 1.02, q.port ? -0.1 : -0.62], f: q.port ? 34 : 28 }), { trace: 0.07, sw: info.sw });
+  // 3 主審後上方：整條球路畫出來，加上好球帶與進壘點
+  sh([[e.t0 - 0.06, te + 0.02, 2.7], [te + 0.02, te + 0.75, 0.95]], `主審後上方　${pt}`, (q, b, u) => ({ p: [-m * 1.05, lerp(5.3, 5.0, u), lerp(6.6, 6.2, u)], l: [-m * 0.12, q.port ? 1.6 : 1.95, -1.7], f: q.port ? 23 : 35 }), { trace: 9, zone: true });
+  return S;
+}
