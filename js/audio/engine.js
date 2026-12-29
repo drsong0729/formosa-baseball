@@ -40,7 +40,7 @@ export class Sound {
 
 // ── 比賽現場 ────────────────────────────────
 const R = (a) => a[(Math.random() * a.length) | 0];
-const DL = { bento: 1.42, miss: 1.44, mochi: 1.5, kout: 1.54, fruit: 1.58, dp: 1.5, more1: 1.61 + 0.3, more2: 1.64 + 0.3, kohim: 1.46, kohim2: 1.46, kolong: 1.61 + 1, kolong2: 1.74 }; // 兩好球守備應援（真人錄音）：每句佔的秒數；「再來一個好球」後停 0.3 秒，兩個「三～振！」之間停 1 秒
+const DL = { bento: 1.42, miss: 1.44, mochi: 1.5, kout: 1.54, fruit: 1.58, dp: 1.5, more1: 1.61 + 0.2, more2: 1.64 + 0.2, kohim: 1.46, kohim2: 1.46, kolong: 1.61 + 0.6, kolong2: 1.74 }; // 兩好球守備應援（真人錄音）：每句佔的秒數；「再來一個好球」後停 0.2 秒，兩個「三～振！」之間停 0.6 秒
 export class MatchAudio {
   constructor(S, { core, get, T, playoff, info }) { Object.assign(this, { S, core, get, T, playoff, info }); this.t = 0; this.q = []; this.fr = 0; this.sc = 'load'; this.tvT = 0; }
   get on() { return !!this.S.ctx; }
