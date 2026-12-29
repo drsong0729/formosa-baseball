@@ -40,7 +40,7 @@ export class Sound {
 
 // ── 比賽現場 ────────────────────────────────
 const R = (a) => a[(Math.random() * a.length) | 0];
-const DL = { bento: 1.42, miss: 1.44, mochi: 1.5, kout: 1.54, fruit: 1.58, dp: 1.5, more1: 1.74, more2: 1.72, kohim: 1.46, kohim2: 1.46, kolong: 1.74, kolong2: 1.74 }; // 兩好球守備應援（真人錄音）：每句佔的秒數
+const DL = { bento: 1.42, miss: 1.44, mochi: 1.5, kout: 1.54, fruit: 1.58, dp: 1.5, more1: 1.61 + 0.6, more2: 1.64 + 0.6, kohim: 1.46, kohim2: 1.46, kolong: 1.61 + 2.25, kolong2: 1.74 }; // 兩好球守備應援（真人錄音）：每句佔的秒數；「再來一個好球」後停 0.6 秒，兩個「三～振！」之間停 2.25 秒
 export class MatchAudio {
   constructor(S, { core, get, T, playoff, info }) { Object.assign(this, { S, core, get, T, playoff, info }); this.t = 0; this.q = []; this.fr = 0; this.sc = 'load'; this.tvT = 0; }
   get on() { return !!this.S.ctx; }
@@ -67,8 +67,8 @@ export class MatchAudio {
   twoHold() { const q = this.dc; return !!q && q.all - q.t > q.go; } // 電腦投手等到快喊完才抬腿，最後一聲剛好跟著球進壘
   twoEnd(f = 0.3) { const q = this.dc; if (!q) return; this.dc = null; q.end = true; if (f) q.s?.stop(f); } // f＝0：不再喊下一句，但正在喊的這句喊完
   twoRun(dt) {
-    const q = this.dc, S = this.S, o = S.ch, w = q && q.t > -0.4 ? 0.3 : 1; if (o && !o.dead && (o.w ?? 1) !== w) { o.w = w; o.vol((this.cs === 0 ? 1 : 0.66) * w, w < 1 ? 0.12 : 0.5); } if (!q) return; if (this.sc !== 'play') return this.twoEnd(); q.t += dt; if (q.t < q.nx) return; const k = q.L[q.i++]; if (!k) { this.dc = null; return; } q.nx += DL[k]; if (q.nx < q.t) q.nx = q.t + DL[k];
-    S.play('dc', k, { bus: 'cheer', g: q.ft === 0 ? 1.25 : 1, pan: q.ft === 0 ? 0.14 : -0.32 }).then((x) => { if (q.end) x?.stop(0.05); else q.s = x; }); this.onLine?.(k, q.ft, DL[k]);
+    const q = this.dc, S = this.S, o = S.ch, w = q && q.t > -0.4 ? 0.3 : 1; if (o && !o.dead && (o.w ?? 1) !== w) { o.w = w; o.vol((this.cs === 0 ? 1 : 0.66) * w, w < 1 ? 0.12 : 0.5); } if (!q) return; if (this.sc !== 'play') return this.twoEnd(); q.t += dt; if (q.t < q.nx - (q.i < q.L.length ? 0.06 : 0)) return; const k = q.L[q.i++]; if (!k) { this.dc = null; return; } const at = S.ctx.currentTime + Math.max(0, q.nx - q.t); q.nx = Math.max(q.nx, q.t) + DL[k]; // 提早一點排進聲音時鐘，間隔不受畫面更新率影響
+    S.play('dc', k, { at, bus: 'cheer', g: q.ft === 0 ? 1.25 : 1, pan: q.ft === 0 ? 0.14 : -0.32 }).then((x) => { if (q.end) x?.stop(0.05); else q.s = x; }); this.onLine?.(k, q.ft, DL[k]);
   }
   chant() { // B 曲每輪第 24 拍起喊打者名字
     const S = this.S, o = S.ch; if (!o || o.dead || this.kind !== 'b') return; const b = S.beatOf(o), n = this.cn, tb = n * 32 + 24; if (b < tb - 1.6) return; this.cn++; if (b > tb - 0.2 || this.dc) return; const spb = 60 / o.bpm, t0 = o.t0 + tb * spb, p = this.get(this.core.gs.batter().pid), sy = S.syl(p.name), g = this.cs === 0 ? 1.05 : 0.7, put = (pk, k, bt, r = 1) => S.clip(pk, k).then((c) => S.fire(c, { bus: S.cd, g, at: t0 + bt * spb, rate: r, rev: 0.3 })); if (sy) { const st = sy.length <= 3 ? 1 : 3 / sy.length; sy.forEach((s, i) => put('sy', s, i * st)); } else { put('cr', 'go', 0); put('cr', 'go', 2); } put('cr', p.r.pow > 62 ? 'hr' : 'anda', 4);

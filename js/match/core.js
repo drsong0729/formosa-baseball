@@ -194,7 +194,7 @@ export class MatchCore {
       if (this.meter) { this.meter.t += dt / this.speed; if (this.meter.t > this.meter.T * 1.25) { this.finishMeter(1.45); } }
       return;
     }
-    if (this.st > this.think && !(this.linger && !this.fast && this.st < 7 && this.linger())) { // 等兩好球的應援喊到最後一句再投
+    if (this.st > this.think && !(this.linger && !this.fast && this.st < 11 && this.linger())) { // 等兩好球的應援喊到最後一句再投
       this.sel = this.sel0 || this.aiPitch(); this.sel0 = null; this.beginWindup(1);
     }
   }
