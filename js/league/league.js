@@ -2,6 +2,7 @@
 import { makeWeather } from '../match/weather.js';
 import { RNG, clamp, sum, by, ntd } from '../util.js';
 import { TEAMS, PARKS, GAME, SPONSORS } from '../data.js';
+import { addZ } from './zone.js';
 import { createPlayer, ovr, value, fairSalary, isP, resetSeason, addStats, setNextId, getNextId, canPlay, newFld } from './player.js';
 import { autoOrder, pitchingStaff } from './lineup.js';
 import { GameState, runSim } from './sim.js';
@@ -197,7 +198,7 @@ export function applyResult(L, g, gs) {
   if (gs.result) { g.wp = gs.result.wp; g.lp = gs.result.lp; g.sv = gs.result.sv; g.mvp = gs.result.mvp; }
   const reg = g.type === 'R', tm = [g.a, g.h];
   for (const pid in gs.box) {
-    const p = L.players[pid], bx = gs.box[pid]; if (!p) continue;
+    const p = L.players[pid], bx = gs.box[pid]; if (!p) continue; if (bx.z) p.z = addZ(p.z, bx.z);
     if (reg) { addStats(p.b, bx.b); if (p.p) addStats(p.p, bx.p); addF(p.f, bx.f); }
     else { const ps = (L.post.st[pid] ||= { b: {}, p: {} }); addStats(ps.b, bx.b); addStats(ps.p, bx.p); }
     // 疲勞

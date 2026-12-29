@@ -125,9 +125,42 @@ export function loadPose(S0, u, o, fl = 0) {
   if (fl > 0) { const q = smooth(clamp(fl, 0, 1)); mixP(o, B.land, q, o); o[39] += Math.sin(q * Math.PI) * 0.03; }
 }
 // 揮棒：u=1 為擊球瞬間；hit 為球在人物座標的位置
-export function swingPose(u, hit, o, kind, S0) { batSet(S0).sw(u, o); if (hit) { const w = clamp(1 - Math.abs(u - 1) / 0.42, 0, 1) * 0.95, low = clamp(0.95 - hit[1], -0.25, 0.6); o[29] -= low * 0.32 * w; o[6] += low * 20 * w; o[37] -= Math.max(0, low) * 0.08 * w; let x = hit[0] - o[28], y = hit[1] - o[29], z = hit[2] - o[30]; const n = Math.hypot(x, y, z) || 1; o[31] = lerp(o[31], x / n, w); o[32] = lerp(o[32], y / n, w); o[33] = lerp(o[33], z / n, w); } if (kind === 'p' && u > 1) { o[1] += 6; o[6] -= 6; } if (kind === 'c') { o[51] = 0.19; } }
+export function swingPose(u, hit, o, kind, S0) {
+  batSet(S0).sw(u, o);
+  if (hit) { // 擊球瞬間（u＝1）棒身中心線剛好通過球；球離手太近就把手收回來，太遠就把手伸出去，讓棒頭附近碰到球
+    const w = u < 1 ? smooth(clamp((u - 0.42) / 0.58, 0, 1)) : smooth(clamp(1 - (u - 1) / 0.55, 0, 1)), low = clamp(0.95 - hit[1], -0.25, 0.6);
+    o[29] -= low * 0.32 * w; o[6] += low * 20 * w; o[37] -= Math.max(0, low) * 0.08 * w;
+    const F = hit.fx; if (F) { hit = [hit[0] + F[0], hit[1] + F[1], hit[2] + F[2]]; o[3] += F[3] * w; o[4] += F[4] * w; o[5] += F[5] * w; } // 身體往球的方向移，補上手構不到的部分
+    let x = hit[0] - o[28], y = hit[1] - o[29], z = hit[2] - o[30], n = Math.hypot(x, y, z) || 1; const L = clamp(n, 0.56, 0.7), q = (n - L) / n;
+    o[28] += x * q * w; o[29] += y * q * w; o[30] = Math.max(0.1, o[30] + z * q * w); x = hit[0] - o[28]; y = hit[1] - o[29]; z = hit[2] - o[30]; n = Math.hypot(x, y, z) || 1;
+    o[31] = lerp(o[31], x / n, w); o[32] = lerp(o[32], y / n, w); o[33] = lerp(o[33], z / n, w);
+  }
+  if (kind === 'p' && u > 1) { o[1] += 6; o[6] -= 6; } if (kind === 'c') { o[51] = 0.19; }
+}
 const BUNT = K({ r: [2, 40, 0], s: [24, 4, 0], h: [-10, 40, 0], y: 0.45, f: [0.24, 0, -0.03, 60, 0], b: [-0.22, 0, 0.03, 26, 14], g: [0.26, 0.86, 0.2], d: [-0.02, 0.2, 0.98], c: 0.4, z: [0.4, 0.5] });
-CLIPS.bunt = (t, o) => { o.set(BUNT); };
+CLIPS.bunt = (t, o, v, a) => { o.set(BUNT); if (a?.y != null) { const y = clamp(a.y, 0.3, 1.25), q = y - 0.98; o[29] = 0.86 + q; o[37] += Math.min(0, q) * 0.42; o[6] -= Math.min(0, q) * 34; } };
+// 兩球之間：站直、鬆開握棒，單手拿著球棒。k 是離開打擊姿勢的程度；mv 時腳步輪流抬起；v 是小動作（扶頭盔、棒子扛著看投手、活動肩膀）
+const BREST = [K({ r: [0, 4, 0], s: [2, 0, 0], h: [0, 24, 0], y: 0.562, f: [0.13, 0, 0.03, 26, 0], b: [-0.13, 0, 0, -10, 0], g: [0.33, 0.68, 0.16], d: [0.42, -0.62, 0.66], R: [-0.3, -0.37, 0.06], t: 1, z: [0.2, 0] }), K({ r: [0, 8, 0], s: [0, 0, 0], h: [-3, 30, 0], y: 0.564, f: [0.13, 0, 0.03, 30, 0], b: [-0.13, 0, 0, -10, 0], g: [0.27, 0.8, 0.29], d: [0.66, 0.66, 0.36], R: [-0.3, -0.36, 0.05], t: 1, z: [0.3, 0] })], RQ = new Float32Array(N);
+export function batRest(o, S0, k, mv, ph, v, t) {
+  const B = batSet(S0).st, e = smooth(clamp((t - 0.3) / 0.28, 0, 1)) * smooth(clamp((1.35 - t) / 0.28, 0, 1)); RQ.set(BREST[v % 2]); RQ[4] += Math.sin(t * 2.2) * 0.003;
+  if (v % 3 === 1) { RQ[15] = lerp(RQ[15], -0.2, e); RQ[16] = lerp(RQ[16], 0.36, e); RQ[17] = lerp(RQ[17], 0.26, e); RQ[9] += 6 * e; } else if (v % 3 === 2) { RQ[8] += Math.sin(t * 5) * 5 * e; RQ[7] += Math.sin(t * 2.5) * 12 * e; RQ[29] += 0.04 * e; } else { RQ[10] += 10 * e; RQ[15] = lerp(RQ[15], -0.24, e); RQ[16] = lerp(RQ[16], -0.2, e); RQ[17] = lerp(RQ[17], 0.24, e); }
+  mixP(B, RQ, k, o); if (mv) { const s = Math.sin(ph), c = Math.cos(ph) * 0.09 * mv; o[39] += Math.max(0, s) * 0.07 * mv; o[44] += Math.max(0, -s) * 0.07 * mv; o[38] += c; o[43] -= c; o[4] += Math.abs(s) * 0.012 * mv; }
+}
+// 全壘打繞壘：邊跑邊振臂、指天、張開雙手。g 是第幾種慶祝動作，p 是跑步步伐相位
+export function hrTrot(o, p, v, g, t) {
+  CLIPS.run(p, o, v); const b = Math.sin(t * 9) * 0.5 + 0.5, W = (i, x, y, z, k = 1) => { o[i] = lerp(o[i], x, k); o[i + 1] = lerp(o[i + 1], y, k); o[i + 2] = lerp(o[i + 2], z, k); };
+  if (g === 0) { W(15, -0.27, 0.18 + b * 0.24, 0.16); o[6] -= 4; o[9] -= 6; } // 單手握拳往上揮
+  else if (g === 1) { W(12, 0.27, 0.42, 0.06 + b * 0.05); W(15, -0.27, 0.42, 0.06 + b * 0.05); o[6] -= 8; o[9] -= 12; } // 雙手高舉
+  else if (g === 2) { W(15, -0.15, 0.48, 0.12); o[9] -= 20; o[6] -= 6; } // 手指天空
+  else if (g === 3) { const s = Math.sin(t * 3.2) * 0.12; W(12, 0.54, 0.05 + s, 0.02); W(15, -0.54, 0.05 - s, 0.02); o[8] += s * 90; } // 張開雙手像飛機
+  else if (g === 4) { W(15, 0.02, -0.02, 0.24 + b * 0.05); o[6] -= 5; } // 拍胸口
+}
+// 踩壘包接球：一腳踩住壘包邊緣，另一腳往來球方向跨出去。fx、fz 是踩點（人物座標），h 是壘包高度，k 是伸展程度
+export function bagPose(o, fx, fz, h, k) {
+  o.set(READY_OF); const L = fx >= 0, A = L ? 38 : 43, B = L ? 43 : 38, d = Math.hypot(fx, fz); o[36] = 1; o[3] = fx * 0.3; o[5] = fz * 0.3 + 0.1 * k; o[37] = 0.545 - 0.075 * k - Math.max(0, d - 0.3) * 0.22;
+  o[A] = fx; o[A + 1] = h; o[A + 2] = fz; o[A + 3] = L ? 24 : -24; o[A + 4] = fz < -0.12 ? 16 + 22 * k : 0; o[B] = (L ? -1 : 1) * (0.15 - 0.03 * k) + fx * 0.25; o[B + 1] = 0; o[B + 2] = Math.max(0.1, fz * 0.3 + 0.16) + 0.26 * k; o[B + 3] = L ? -6 : 6; o[B + 4] = 0;
+  o[6] = 10 + 16 * k; o[9] = -8 - 9 * k; o[12] = 0.22; o[13] = -0.16 + 0.05 * k; o[14] = 0.28; o[15] = -0.22; o[16] = -0.18 + 0.05 * k; o[17] = 0.26;
+}
 CLIPS.batwalk = (t, o) => { CLIPS.walk(t, o); o[28] = 0.36; o[29] = 0.68; o[30] = 0.12; o[31] = 0.22; o[32] = -0.66; o[33] = 0.72; o[50] = 1; o[15] = -0.31; o[16] = -0.36; o[17] = 0.06 + Math.sin(t) * 0.16; };
 CLIPS.practice = (t, o, v, a) => { const S = a?.S || BD0, B = batSet(S), u = (t % 2.6) / 0.9; u < 2.6 ? B.sw(clamp(u, 0, 2.6), o) : mixP(B.fin, B.land, smooth((u - 2.6) / 0.29), o); };
 CLIPS.hurt = keys([[0, ST[0]], [0.12, K({ r: [0, 60, 0], s: [40, 0, 16], h: [20, 20, 0], l: [-60, 0, 8, 84, 0], q: [-10, 0, -10, 20, 0], g: [0.1, 0.9, 0.3], d: [0.5, -0.6, 0.4] }), 'o'], [0.8, K({ r: [0, 60, 0], s: [30, 0, 10], h: [10, 0, 0] })], [1.4, STAND], [9, STAND]]);

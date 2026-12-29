@@ -1,5 +1,6 @@
 // 比賽規則狀態：好壞球、出局、壘包、比分、責失、勝敗救援、逐場數據。3D 比賽與快速模擬共用。
 import { newBat, newPit, newFld } from '../league/player.js';
+import { newZ } from '../league/zone.js';
 
 export class GameState {
   // sides: [客隊, 主隊]，各含 { team, order:[{pid,pos}], pitcher, bench:[pid], pen:[pid] }
@@ -39,14 +40,14 @@ export class GameState {
   foul() { if (this.s < 2) this.s++; }
 
   // 記錄一個打席結果。adv：[{from:0打者|1|2|3, to:1..4, out:true, noRun}]，依先後順序
-  play({ code, adv = [], err = null, fielder = null, np = 0, rbi = null, dp = false, note = '', force3 = false }) {
+  play({ code, adv = [], err = null, fielder = null, np = 0, rbi = null, dp = false, note = '', force3 = false, zn = null }) {
     const bs = this.bat, fs = this.fld, me = this.batter(), pp = this.pitcher();
     const bb = this.bx(me.pid).b, pb = this.bx(pp).p;
     if (np) pb.np += np;
     pb.bf++; bb.pa++;
     const hit = code === '1B' || code === '2B' || code === '3B' || code === 'HR';
     const noAB = code === 'BB' || code === 'IBB' || code === 'HBP' || code === 'SF' || code === 'SH';
-    if (!noAB) { bb.ab++; pb.ab++; }
+    if (!noAB) { bb.ab++; pb.ab++; if (zn != null && zn >= 0) { const z = (this.bx(me.pid).z ||= newZ()); z[zn]++; if (hit) z[zn + 9]++; } }
     if (hit) { bb.h++; pb.h++; this.H[bs]++; if (code === '2B') { bb.d++; pb.d++; } if (code === '3B') { bb.t++; pb.t++; } if (code === 'HR') { bb.hr++; pb.hr++; } }
     if (code === 'BB' || code === 'IBB') { bb.bb++; pb.bb++; }
     if (code === 'HBP') { bb.hbp++; pb.hbp++; }

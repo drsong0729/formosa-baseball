@@ -1,0 +1,22 @@
+// 揮棒時機圖：從本壘板正上方往下看，上方是投手。色帶由上到下是太早 → 剛好 → 太晚
+import { clamp } from '../util.js';
+const S = [[-1, [206, 52, 40]], [-0.62, [238, 128, 48]], [-0.3, [246, 212, 74]], [-0.12, [82, 196, 88]], [0.12, [82, 196, 88]], [0.3, [246, 226, 150]], [0.62, [240, 176, 188]], [1, [190, 96, 150]]];
+const col = (u) => { for (let i = 1; i < S.length; i++) if (u <= S[i][0]) { const [a, A] = S[i - 1], [b, B] = S[i], k = clamp((u - a) / (b - a), 0, 1); return A.map((v, j) => Math.round(v + (B[j] - v) * k)); } return S.at(-1)[1]; };
+export function timeName(te) { const a = Math.abs(te), s = te < 0 ? '早' : '晚'; return a < 0.014 ? ['剛剛好', '#63D66E'] : a < 0.03 ? [`稍微太${s}`, '#FFD84A'] : a < 0.062 ? [`太${s}`, '#FF9E45'] : [`${s}太多`, '#FF6A5C']; }
+let dirt = null;
+function ground() { // 紅土底、打擊區白線、本壘板
+  if (dirt) return dirt; const c = document.createElement('canvas'); c.width = 264; c.height = 236; const g = c.getContext('2d'); g.fillStyle = '#A45F3E'; g.fillRect(0, 0, 264, 236); let s = 7; const r = () => (s = (s * 16807) % 2147483647) / 2147483647; for (let i = 0; i < 620; i++) { g.fillStyle = r() < 0.5 ? 'rgba(74,34,20,.16)' : 'rgba(255,206,164,.13)'; const q = 1 + r() * 3.4; g.beginPath(); g.ellipse(r() * 264, r() * 236, q, q * 0.6, r() * 3, 0, 7); g.fill(); }
+  g.fillStyle = 'rgba(250,246,238,.92)'; for (const k of [-1, 1]) { const x = 132 + k * 66; g.fillRect(x - 5, 0, 10, 236); g.fillRect(k < 0 ? 0 : x, 14, 66, 10); } const P = () => { g.beginPath(); g.moveTo(90, 124); g.lineTo(174, 124); g.lineTo(174, 170); g.lineTo(132, 212); g.lineTo(90, 170); g.closePath(); }; g.save(); g.shadowColor = 'rgba(40,14,6,.6)'; g.shadowBlur = 7; g.shadowOffsetY = 2; g.fillStyle = '#FBF9F3'; P(); g.fill(); g.restore(); return (dirt = c);
+}
+export function drawTiming(g, d) {
+  const W = 264, m = d.side === 'L' ? 1 : -1, px = 132 + m * 122, py = 118, A = 0.6, u = clamp(d.te / 0.075, -1, 1), th = u * A; g.clearRect(0, 0, W, 236); g.drawImage(ground(), 0, 0);
+  // 色帶：以握棒點為圓心的扇形，只畫在本壘板上方
+  g.save(); g.beginPath(); g.moveTo(90, 18); g.lineTo(174, 18); g.lineTo(174, 170); g.lineTo(132, 212); g.lineTo(90, 170); g.closePath(); g.clip(); const N = 60; for (let i = 0; i < N; i++) { const a = -1 + (2 * i) / N, b = a + 2 / N + 0.01, c = col((a + b) / 2), ang = (q) => (m > 0 ? Math.PI - q * A : q * A); g.beginPath(); g.moveTo(px, py); g.arc(px, py, 230, Math.min(ang(a), ang(b)), Math.max(ang(a), ang(b))); g.closePath(); g.fillStyle = `rgba(${c.join(',')},${a > 0.25 ? 0.62 : 0.86})`; g.fill(); } g.restore();
+  // 剛好的基準線
+  g.strokeStyle = 'rgba(14,27,44,.4)'; g.lineWidth = 2; g.setLineDash([7, 6]); g.beginPath(); g.moveTo(92, py); g.lineTo(172, py); g.stroke(); g.setLineDash([]);
+  // 球：打到時在棒身上；揮空時已經通過或還沒到
+  const bx = 132 + clamp(d.x || 0, -0.3, 0.3) * 150, L = Math.abs(bx - px), on = d.res === 'fair' || d.res === 'foul' || d.res === 'tip', by = clamp(py + Math.tan(th) * L + (on ? -13 : u > 0.1 ? 30 : u < -0.1 ? -34 : -16), 14, 222);
+  // 球棒
+  g.save(); g.translate(px, py); g.rotate(m > 0 ? -th : th); if (m > 0) g.scale(-1, 1); const bat = () => { g.beginPath(); g.moveTo(-6, -5); g.lineTo(-1, -6.5); g.lineTo(2, -3.6); g.lineTo(56, -4); g.quadraticCurveTo(92, -5.4, 118, -8.6); g.lineTo(166, -9.4); g.quadraticCurveTo(177, -8, 177, 0); g.quadraticCurveTo(177, 8, 166, 9.4); g.lineTo(118, 8.6); g.quadraticCurveTo(92, 5.4, 56, 4); g.lineTo(2, 3.6); g.lineTo(-1, 6.5); g.lineTo(-6, 5); g.closePath(); }; g.shadowColor = 'rgba(20,8,4,.55)'; g.shadowBlur = 8; g.shadowOffsetY = 5; bat(); g.fillStyle = '#E2B878'; g.fill(); g.shadowColor = 'transparent'; g.save(); bat(); g.clip(); g.fillStyle = '#1B2B40'; g.fillRect(-8, -12, 58, 24); g.strokeStyle = 'rgba(255,255,255,.55)'; g.lineWidth = 1.4; for (let x = -4; x < 50; x += 6) { g.beginPath(); g.moveTo(x, -6); g.lineTo(x + 5, 6); g.stroke(); } g.fillStyle = 'rgba(255,255,255,.28)'; g.fillRect(52, -5, 130, 3); g.restore(); bat(); g.lineWidth = 2; g.strokeStyle = '#3A2412'; g.stroke(); g.restore();
+  g.save(); g.shadowColor = 'rgba(20,8,4,.55)'; g.shadowBlur = 6; g.shadowOffsetY = 3; g.beginPath(); g.arc(bx, by, 9.5, 0, 7); g.fillStyle = '#fff'; g.fill(); g.restore(); g.strokeStyle = '#D8232A'; g.lineWidth = 1.7; for (const k of [-1, 1]) { g.beginPath(); g.arc(bx + k * 10, by, 6.6, k > 0 ? 2.1 : -1.05, k > 0 ? 4.18 : 1.05); g.stroke(); } g.lineWidth = 1.5; g.strokeStyle = 'rgba(14,27,44,.55)'; g.beginPath(); g.arc(bx, by, 9.5, 0, 7); g.stroke();
+}

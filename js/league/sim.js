@@ -3,6 +3,7 @@ import { clamp } from '../util.js';
 import { GameState } from '../match/state.js';
 import { defenseOf } from './lineup.js';
 import { ovr } from './player.js';
+import { simZone } from './zone.js';
 import { PARKS } from '../data.js';
 import { Weather } from '../match/weather.js';
 
@@ -30,7 +31,8 @@ export function paProbs(b, p, { np = 0, def = 55, park = 0, sidesBonus = 0, risp
   return { k, bb, hbp, hr, babip, zp, zs };
 }
 
-export function simPA(gs, rng, ctx) {
+export function simPA(gs, rng, ctx) { const b = gs.P(gs.batter().pid), r = simPA0(gs, rng, ctx); r.zn = simZone(b, rng, r.code); return r; }
+function simPA0(gs, rng, ctx) {
   const o = gs.batter(), b = gs.P(o.pid), pit = gs.P(gs.pitcher());
   const [r1, r2, r3] = gs.bases;
   const pr = paProbs(b, pit, { np: gs.pitches(), def: ctx.def[gs.fld], park: gs.park, sidesBonus: gs.bat === 1 ? 0.04 : -0.03, risp: !!(r2 || r3), wet: ctx.wet || 0, out: ctx.wind ? -ctx.wind[1] : 0 });
@@ -140,15 +142,17 @@ export function simSteal(gs, rng) {
   return null;
 }
 
+// 先發用球數上限：體力普通約 105 球、最好約 118 球；還在挑戰無安打時多給 15 球
+export const starterMax = (gs, side, p) => 96 + p.r.sta * 0.22 + (gs.inn >= 6 && !gs.H[1 - side] ? 15 : 0);
 // 換投決策。回傳新投手 pid 或 null
 export function pitchingDecision(gs, side, rng, { inningStart = false, force = false } = {}) {
   const sd = gs.sides[side], pid = gs.pit[side], p = gs.P(pid), bx = gs.bx(pid).p;
   const pen = sd.pen.map((x) => gs.P(x)).filter((x) => x && x.inj <= 0 && (x.fat < 62 || gs.playoff && x.fat < 80));
-  if (!pen.length) return null;
   const t = tired(p, bx.np), last = gs.innings, lead = gs.score[side] - gs.score[1 - side], inn = gs.inn;
-  const starter = pid === gs.used[side][0];
-  let out = false;
-  if (starter) {
+  const starter = pid === gs.used[side][0], lim = starter ? starterMax(gs, side, p) : 40 + p.r.sta * 0.16; // 用球數上限：到了就換，不管牛棚累不累
+  if (!pen.length) { if (!force && bx.np < lim && t < 0.75) return null; return sd.pen.map((x) => gs.P(x)).filter((x) => x && x.inj <= 0).sort((a, b) => a.fat - b.fat)[0]?.id ?? null; }
+  let out = bx.np >= lim;
+  if (out) { /* 球數到上限 */ } else if (starter) {
     if (t > 0.62) out = true;
     else if (t > 0.38 && (inningStart || gs.bases.some(Boolean))) out = true;
     else if (bx.r >= 6 || (bx.r >= 4 && inn <= 3 && bx.o < 6)) out = rng.chance(0.7);

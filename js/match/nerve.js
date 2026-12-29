@@ -1,4 +1,5 @@
 // 投手的緊張感、心跳與投手丘會議。
+// 捕手喊暫停和投手溝通，兩次算一次教練暫停；用完三次之後的第四次，投手教練必須上投手丘換投（玩家與電腦相同）
 // 規則依中華職棒 2026 比賽辦法與裁判執法手冊：野手暫停、教練暫停各 40 秒；教練暫停一場三次、延長賽加一次；
 // 同一局第二次上投手丘必須換投；同一打者不得暫停兩次；換投熱身 90 秒
 import { clamp, lerp } from '../util.js';
@@ -29,14 +30,23 @@ export class Nerve {
     void gs;
   }
   reliever(sd) { const c = this.c, gs = c.gs, np = pitchingDecision(gs, sd, c.rng, { force: true }); if (np) return np; const L = gs.sides[sd].pen.map((x) => c.get(x)).filter((x) => x && x.inj <= 0).sort((a, b) => a.fat - b.fat); return L[0]?.id ?? null; }
+  lim() { const g = this.c.gs; return 3 + (g.inn > g.innings ? 1 : 0); }
+  // 已經用掉幾次教練暫停：教練自己上去的，加上捕手每兩次算一次
+  used(sd = this.c.gs.fld) { return this.tv[sd] + Math.floor(this.cv[sd] / 2); }
+  // 這一次上去會不會超過次數；超過就是教練上來換投
+  over(k, sd) { return this.tv[sd] + (k === 'coach' ? 1 : 0) + Math.floor((this.cv[sd] + (k === 'catcher' ? 1 : 0)) / 2) > this.lim(); }
+  // 玩家當捕手時自己喊暫停。同一位打者只能一次
+  canCall(sd = this.c.gs.fld) { const c = this.c, g = c.gs, s = this.st(sd); return !g.over && s.seen !== this.pa() && c.ejectP == null && !c.fight; }
+  pa() { const g = this.c.gs; return g.inn + '_' + g.half + '_' + g.batter().pid; }
+  callVisit() { const g = this.c.gs, sd = g.fld, s = this.st(sd); if (!this.canCall(sd)) return null; let k = 'catcher', np = null; if (this.over(k, sd)) { np = this.reliever(sd); if (np) k = 'change'; else return null; } s.seen = this.pa(); return { k, sd, pid: s.pid, np, mine: true }; }
   // 該不該有人上投手丘：先捕手、再教練、最後換投
   check() {
-    const c = this.c, gs = c.gs, sd = gs.fld, s = this.st(sd), id = gs.inn + '_' + gs.half + '_' + gs.batter().pid; if (gs.over || gs.outs >= 3 || s.seen === id || c.ejectP != null || c.fight) return null; const lim = 3 + (gs.inn > gs.innings ? 1 : 0);
-    let k = null; if (s.stage === 0 && s.tr >= 2.5) k = 'catcher'; else if (s.stage === 1 && s.tr >= 2.3) k = this.tv[sd] < lim ? 'coach' : 'change'; else if (s.stage >= 2 && s.tr >= 2.1) k = 'change'; if (!k) return null;
+    const c = this.c, gs = c.gs, sd = gs.fld, s = this.st(sd), id = this.pa(), mine = c.userCall(); if (gs.over || gs.outs >= 3 || s.seen === id || c.ejectP != null || c.fight) return null;
+    let k = null; if (s.stage === 0 && s.tr >= (mine ? 4.4 : 2.5)) k = mine ? 'coach' : 'catcher'; /* 捕手是玩家時，要不要上去由玩家決定 */ else if (s.stage === 1 && s.tr >= 2.3) k = 'coach'; else if (s.stage >= 2 && s.tr >= 2.1) k = 'change'; if (!k) return null; if (k !== 'change' && this.over(k, sd)) k = 'change';
     let np = null; if (k === 'change') { np = this.reliever(sd); if (!np) { s.tr = 0.5; return null; } } s.seen = id; return { k, sd, pid: s.pid, np };
   }
   done(m) {
-    const c = this.c, s = this.st(m.sd), h = lerp(0.8, 1.2, this.men(s.pid)); if (m.k === 'catcher') { s.stage = 1; s.shock *= 0.6; s.calm = 0.16 * h; s.tr = 0.7; this.cv[m.sd]++; this.log.c++; }
+    const c = this.c, s = this.st(m.sd), h = lerp(0.8, 1.2, this.men(s.pid)); if (m.k === 'catcher') { s.stage = Math.max(1, s.stage); s.shock *= 0.6; s.calm = Math.min(0.34, Math.max(0.16, s.calm * 0.7 + 0.13) * h); s.tr = Math.min(s.tr, 0.7); this.cv[m.sd]++; this.log.c++; }
     if (m.k === 'coach') { s.stage = 2; s.shock *= 0.42; s.calm = 0.26 * h; s.tr = 0.5; this.tv[m.sd]++; this.log.t++; }
     if (m.k === 'change') { this.log.x++; if (m.np && c.gs.pit[m.sd] === m.pid) c.changePitcher(m.sd, m.np); }
   }
