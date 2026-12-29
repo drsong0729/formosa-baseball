@@ -119,7 +119,7 @@ export class MatchCore {
     if (S !== 'windup' && S !== 'flight' && S !== 'inplay') this.coast();
     if (this.f.P?.act === 'follow' && (S === 'inplay' ? this.t - this.f.P.at > 0.5 : this.t - this.f.P.at > this.windT * 0.85)) this.landP();
     for (const k in this.f) { const f = this.f[k]; if (f.act === 'dive' && this.t - f.at > UP) this.upDive(f); }
-    if (S === 'between') { this.idleMove(dt); this.giveBack(); this.rosinStep(dt); if (this.posted(dt) && this.st > this.wait) { this.set('ready'); if (this.userPitch()) this.sug = this.aiPitch(); this.emit('ready', { user: this.userPitch() || this.userCall() }); this.think = this.rng.f(0.6, 1.1) * (this.fast ? 0.2 : 1) + (this.runners.length && !this.fast ? (this.myRunner() ? 0.9 : 0.35) : 0); } }
+    if (S === 'between') { this.idleMove(dt); this.giveBack(); this.rosinStep(dt); if (this.posted(dt) && this.st > this.wait) { this.set('ready'); if (this.userPitch()) this.sug = this.aiPitch(); this.sel0 = this.userPitch() || this.userCall() ? null : this.aiPitch(); this.emit('ready', { user: this.userPitch() || this.userCall() }); this.think = this.rng.f(0.5, 0.95) * (this.fast ? 0.2 : 1) + (this.runners.length && !this.fast ? (this.myRunner() ? 0.9 : 0.35) : 0); } }
     else if (S === 'ready') { this.idleMove(dt); this.stReady(dt); }
     else if (S === 'windup') { this.idleMove(dt); this.leadMove(dt); if (this.st >= this.windT) this.release(); }
     else if (S === 'flight') { this.leadMove(dt); this.stFlight(dt); }
@@ -155,11 +155,21 @@ export class MatchCore {
     const p = this.f.P, c = this.f.C, B = this.ball, home = (f) => { f.x = f.hx; f.z = f.hz; f.vx = f.vz = 0; if (f.act !== 'ready') f.act = 'ready'; };
     if (this.fast || (this.st > 14 && !this.ros)) { home(p); home(c); this.ret = null; this.ros = null; B.mode = 'held'; B.hold = p; B.path = null; return true; }
     const ok = hypot(p.hx - p.x, p.hz - p.z) < 0.14 && hypot(c.hx - c.x, c.hz - c.z) < 0.14 && B.mode === 'held' && B.hold === p && c.act !== 'throw' && !(p.act === 'catch' && this.t - p.at < 0.4);
-    if (!ok || this.ros || this.batOut()) { this.stl = 0; return false; } if (this.rosQ) { this.rosQ = false; this.ros = { ph: 'go', t: 0 }; this.lastRos = this.pc; return false; } this.stl = (this.stl || 0) + dt; return this.stl > 0.3;
+    const pok = hypot(p.hx - p.x, p.hz - p.z) < 0.14 && B.mode === 'held' && B.hold === p && !(p.act === 'catch' && this.t - p.at < 0.4), acted = !pok || this.ros || this.rosQ ? false : this.pitcherAct(dt, p);
+    if (!ok || this.ros || (!this.rosQ && !acted) || this.batOut()) { this.stl = 0; return false; } if (this.rosQ) { this.rosQ = false; this.ros = { ph: 'go', t: 0 }; this.lastRos = this.pc; return false; } this.stl = (this.stl || 0) + dt; return this.stl > 0.3;
   }
   // 沒打出去的每一球之後，打者站直、鬆開握棒，往後退一小步，整理一下再站回來準備
   stepOut(d) { if (this.fast) { this.bat.off = null; return; } this.bat.off = { t: this.t + d, h: this.rr.f(0.9, 1.6), n: this.rr.i(0, 5) }; }
   batOut() { const o = this.bat?.off; if (!o) return null; const q = this.t - o.t; if (q < 0) return this.state === 'post' ? null : 'out'; if (q < 0.5) return 'out'; if (q < 0.5 + o.h) return 'hold'; if (q < 1.05 + o.h) return 'in'; this.bat.off = null; return null; }
+  // 捕手手套要擺的位置：玩家投球或配球時跟著瞄準點，電腦投球時是這球的配球位置
+  mitt() {
+    const S = this.state; if (S === 'windup' || S === 'flight') return this.sel ? [this.sel.x, this.sel.y] : null; if (S !== 'ready') return null; if (this.userPitch() || this.userCall()) return this.meter && this.sel ? [this.sel.x, this.sel.y] : [this.aim.x, this.aim.y]; return this.sel0 && this.st > 0.12 ? [this.sel0.x, this.sel0.y] : null;
+  }
+  // 投手拿到球站好之後的小動作：緊張或沒體力時擦汗，接著舉手套到帽子旁聽 PitchCom
+  pitcherAct(dt, p) {
+    if (this.pqK !== this.pc) { this.pqK = this.pc; const h = ((Number(p.pid) || 7) * 40503) >>> 0, k = this.nerve.sweat(), q = (this.pq = []); if (k > 0.12 && this.pc - (this.wipePc ?? -9) > 1 && this.rr.chance(0.25 + k * 0.6)) { this.wipePc = this.pc; q.push({ k: 'wipe', d: 1.25, v: this.rr.i(0, 2) }); } if (this.rr.chance(0.86)) q.push({ k: 'listen', d: this.rr.f(0.85, 1.25), v: h % 10 < 7 ? 1 : -1 }); }
+    const a = this.pq[0]; if (!a) return true; if (a.t == null) { a.t = 0; p.act = a.k; p.at = this.t; p.vx = p.vz = 0; p.av = a.v; this.emit('pact', { k: a.k }); } a.t += dt; if (a.t >= a.d) { this.pq.shift(); if (!this.pq.length) { p.act = 'ready'; p.at = this.t; return true; } } return false;
+  }
   // ── 止滑粉 ────────────────────────────
   // 每位投手使用的頻率不同；換局、換打者、得點圈有人時比較常用
   rosinAsk(base) {
@@ -185,14 +195,14 @@ export class MatchCore {
       return;
     }
     if (this.st > this.think) {
-      this.sel = this.aiPitch(); this.beginWindup(1);
+      this.sel = this.sel0 || this.aiPitch(); this.sel0 = null; this.beginWindup(1);
     }
   }
   // 玩家：選球種／瞄準／開始投球（準度計時）
   selectPitch(t) { if (this.state !== 'ready' || this.meter) return; const p = this.get(this.gs.pitcher()); if (p.pit.some((x) => x.t === t)) { this.selT = t; this.emit('selpitch', { t }); } }
   aimPitch(x, y) { this.aim.x = clamp(x, -0.55, 0.55); this.aim.y = clamp(y, 0.12, 1.62); }
   pressPitch() {
-    if (this.state === 'between') { if (this.ros) this.ros.skip = true; this.rosQ = false; return; }
+    if (this.state === 'between') { if (this.ros) this.ros.skip = true; this.rosQ = false; if (this.pq?.length) { this.pq = []; if (/^(wipe|listen)$/.test(this.f.P.act)) this.f.P.act = 'ready'; } return; }
     if (this.state !== 'ready' || !(this.userPitch() || this.userCall())) return;
     const p = this.get(this.gs.pitcher()); this.selT = p.pit.some((x) => x.t === this.selT) ? this.selT : p.pit[0].t;
     if (this.userCall()) { this.sel = { t: this.selT, x: this.aim.x, y: this.aim.y }; this.beginWindup(1); return; }
@@ -214,7 +224,7 @@ export class MatchCore {
     return { t: pt, x, y };
   }
   beginWindup(q) {
-    this.bat.off = null;
+    this.bat.off = null; this.pq = [];
     { const c = this.f.C; c.act = 'ready'; c.vx = c.vz = 0; c.x = c.hx; c.z = c.hz; c.face = Math.PI; } this.ret = null; this.f.P.x = this.f.P.hx; this.f.P.z = this.f.P.hz; this.f.P.vx = this.f.P.vz = 0;
     this.ball.mode = 'held'; this.ball.hold = this.f.P; this.ball.path = null; if (this.f.P.act === 'catch') this.f.P.act = 'ready';
     const gs = this.gs, p = this.get(gs.pitcher()); this.meterQ = null; this.meter = null;

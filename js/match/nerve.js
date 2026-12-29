@@ -17,6 +17,8 @@ export class Nerve {
   bpm() { const c = this.c, p = c.get(c.gs.pitcher()); return Math.round(74 + 92 * this.tension() + 14 * Math.min(1, tired(p, c.gs.pitches()))); }
   label() { const t = this.tension(); return this.st().panic && t > 0.3 ? '慌了' : t < 0.18 ? '平穩' : t < 0.4 ? '有點緊張' : t < 0.65 ? '緊張' : '非常緊張'; }
   stamina() { const c = this.c, p = c.get(c.gs.pitcher()), cap = p.role === 'SP' ? 58 + p.r.sta * 0.62 : 14 + p.r.sta * 0.55; return clamp(1 - c.gs.pitches() / (cap * 1.27) - clamp((p.fat - 45) / 180, 0, 0.3), 0, 1); }
+  // 流汗程度 0～1：越緊張、體力越低越明顯
+  sweat() { const s = (x) => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); }; return Math.max(s((this.tension() - 0.3) / 0.45), s((0.5 - this.stamina()) / 0.42)); }
   // 投球計量條變快的倍率
   rush() { return 1 - 0.46 * this.tension(); }
   ev(t, d) {
