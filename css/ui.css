@@ -119,3 +119,9 @@ input[type=text],input[type=number],select,textarea{min-height:46px;border:2px s
 html.app .fsb{display:none}
 .stp{margin:0;padding-left:1.5em;list-style:decimal;display:grid;gap:8px}.stp li::marker{font-weight:900;color:var(--red)}
 .fbl{display:grid;gap:12px}.fbl article{background:var(--chalk);border-radius:9px;padding:14px 16px;display:grid;gap:8px;justify-items:start}.fbl header{display:flex;flex-wrap:wrap;gap:4px 16px;justify-content:space-between;width:100%}.fbl small{display:block;color:var(--mut);overflow-wrap:anywhere}.fbl time{color:var(--mut);font-size:.9em}.fbl p{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;user-select:text;-webkit-user-select:text}
+/* 更新公告 */
+@media (orientation:landscape) and (max-height:480px){.upd .mhd{padding:2px 8px 2px 16px}.upd .mbd{padding:10px 16px}.upd .mft{padding:4px 16px}}
+.upd h3{font-size:1.3em;font-weight:900;line-height:1.4}.nwt{display:flex;align-items:center;gap:10px;margin-bottom:6px}.nwt span{background:var(--red);color:#fff;font-weight:800;padding:.1em .7em;border-radius:5px}.upd time{color:var(--mut);font-size:.9em;font-weight:500}
+.upd section{margin-top:16px}.upd h4{margin:0 0 4px;font-size:1.08em;font-weight:900;color:var(--green)}.upd li{position:relative;padding-left:1.1em;margin-top:4px}.upd li::before{content:"";position:absolute;left:.2em;top:.62em;width:6px;height:6px;border-radius:50%;background:var(--yel)}
+.upd .nwo{font-size:1.08em;margin-top:26px;padding-top:16px;border-top:1px solid var(--line)}.upd details{border-bottom:1px solid var(--line);padding:4px 0 12px}.upd summary{min-height:44px;padding-top:10px;font-weight:800;cursor:pointer}.upd summary time{margin-left:10px}.upd details section{margin-top:8px}
+.upd .mft{justify-content:space-between;align-items:center;border-top:1px solid var(--line)}.nwc{display:flex;align-items:center;gap:10px;min-height:44px;font-weight:700;cursor:pointer}.nwc input{width:22px;height:22px;accent-color:var(--red);flex:none}
