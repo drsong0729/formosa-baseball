@@ -3,7 +3,7 @@ import * as THREE from '../vendor/three.module.min.js';
 import { Chibi, batGeo, toon, BAT_C, outlineMat, SH_Y } from './chibi.js';
 import * as A from './anim.js';
 import { styleOf } from './style.js';
-import { kindOf } from './glove.js';
+import { kindOf, pocket } from './glove.js';
 import { clamp, lerp, damp, smooth } from '../util.js';
 import { tagD, FOOT } from '../match/core.js';
 import { pathPos, BASES, RUBBER, moundY } from '../match/field.js';
@@ -12,8 +12,8 @@ import { pathPos, BASES, RUBBER, moundY } from '../match/field.js';
 const S_ = [], faceR = (y, z, cat) => { let R = y > 1.4 ? 0.385 * Math.sqrt(Math.max(0, 1 - ((y - 1.4) / 0.37) ** 2)) : y > 1.06 ? 0.385 * Math.sqrt(Math.max(0, 1 - ((y - 1.4) / 0.38) ** 2)) : 0; if (cat && z > -0.02 && y > 1.02 && y < 1.47) R = Math.max(R, y < 1.27 ? 0.392 + Math.max(0, y - 1.1) * 0.21 : 0.428 - (y - 1.27) * 0.12); return R; };
 const pickPts = (g) => { const P = g.attributes.position, o = [], seen = new Set(); for (let i = 0; i < P.count; i++) { const x = P.getX(i), y = P.getY(i), z = P.getZ(i), k = [Math.round(x / 0.045), Math.round(y / 0.045), Math.round(z / 0.04)].join(); if (seen.has(k)) continue; seen.add(k); o.push(x, y, z); } return o; };
 export const CS = 1.2; // 人物放大倍率
-const V1 = new THREE.Vector3(), V2 = new THREE.Vector3(), V3b = new THREE.Vector3(), V4 = new THREE.Vector3(), V5 = new THREE.Vector3(), QD = new THREE.Quaternion(), QP = new THREE.Quaternion(), MB = new THREE.Matrix4();
-const GQ0 = new THREE.Quaternion(), GQ1 = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(-1, 0, 0), new THREE.Vector3(0, 0.26, -0.966), new THREE.Vector3(0, -0.966, -0.26)));
+const V1 = new THREE.Vector3(), V2 = new THREE.Vector3(), V3b = new THREE.Vector3(), V4 = new THREE.Vector3(), V5 = new THREE.Vector3(), QD = new THREE.Quaternion(), QP = new THREE.Quaternion(), QE = new THREE.Quaternion(), QF = new THREE.Quaternion(), MB = new THREE.Matrix4();
+const GQ1 = new THREE.Quaternion(), GQC = new THREE.Quaternion(), GN = new THREE.Vector3(), GF = new THREE.Vector3(), GWN = new THREE.Vector3(), GWF = new THREE.Vector3(), GW = { n: GWN, f: GWF }, GMD = { ready: 1, readyof: 1, getlow: 1, scoop: 1, catch: 1, dive: 1, await: 3 }; // 0 自然垂放 1 球袋朝前 2 捕手指尖朝上 3 仰頭等球
 const angLerp = (a, b, k) => { let d = b - a; d = Math.atan2(Math.sin(d), Math.cos(d)); return a + d * k; };
 let shTex = null; function shadowTex() { if (shTex) return shTex; const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), r = g.createRadialGradient(32, 32, 4, 32, 32, 32); r.addColorStop(0, 'rgba(0,0,0,.62)'); r.addColorStop(0.55, 'rgba(0,0,0,.34)'); r.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = r; g.fillRect(0, 0, 64, 64); shTex = new THREE.CanvasTexture(c); return shTex; }
 const shG = new THREE.PlaneGeometry(1.5, 1.15).rotateX(-Math.PI / 2);
@@ -27,8 +27,14 @@ export class Actor {
     if (this.gm === mode) return; this.gm = mode; const c = this.ch, L = this.look; if (mode === 'field') { c.setHead(c.kind === 'catcher' ? 'mask' : c.kind === 'pump' ? 'mask' : 'cap'); c.setBat(false); if (c.kind !== 'ump' && c.kind !== 'pump') c.setGlove(true, this.lefty ? 'R' : 'L', L.glove, c.kind === 'catcher' ? 'c' : kindOf(this.gpos || this.pos0)); } else if (mode === 'bat') { c.setHead(this.side === 'L' ? 'helmR' : 'helmL'); c.setGlove(false); c.setBat(true, L.bat); } else if (mode === 'run') { c.setHead(this.side === 'L' ? 'helmR' : 'helmL'); c.setGlove(false); c.setBat(false); } else if (mode === 'cap') { c.setHead('cap'); c.setGlove(false); c.setBat(false); } else if (mode === 'bare') { c.setHead(null); c.setGlove(false); c.setBat(false); }
   }
   face(i, sec = 0) { this.ch.face(i); this.mood = i; this.mt = sec; }
-  update(dt, o = {}) { if (this.mt > 0) { this.mt -= dt; if (this.mt <= 0) this.ch.face(this.base ?? 0); } if (!this.vis) return; this.pl.update(dt, o); if (this.ch.glove) { const n = this.pl.name, up = this.ch.kind === 'catcher' && (n === 'crouch' || n === 'receive' || n === 'cset') ? 1 : 0; this.gu = damp(this.gu || 0, up, 14, dt); this.ch.glove.quaternion.copy(GQ0).slerp(GQ1, this.gu); } // 捕手蹲捕：指尖朝上、球袋朝向投手
+  update(dt, o = {}) { if (this.mt > 0) { this.mt -= dt; if (this.mt <= 0) this.ch.face(this.base ?? 0); } if (!this.vis) return; this.pl.update(dt, o); if (this.ch.glove) this.gloveRest(dt);
     this.g.position.set(this.x + this.ox, this.y, this.z + this.oz); this.g.rotation.y = this.r; this.sh.position.set(this.x + this.ox, 0.018 + (Math.hypot(this.x, this.z - RUBBER) < 2.7 ? 0.2 : 0), this.z + this.oz); this.sh.scale.setScalar(clamp(1 - this.y * 0.25, 0.4, 1)); this.sh.rotation.y = this.r; }
+  // 沒有要接球時手套的角度：依動作決定掌心朝哪，但不超過前臂旋轉與手腕彎折的極限
+  gloveRest(dt) {
+    const ch = this.ch, s = ch.gSide, A = ch.arm?.[s]; if (!A) return; const n = this.pl.name, md = ch.kind === 'catcher' && (n === 'crouch' || n === 'receive' || n === 'cset') ? 2 : GMD[n] ?? 0; GQC.copy(ch.bones[0].quaternion).multiply(ch.bones[1].quaternion).invert(); /* 人物座標 → 胸口座標 */
+    if (md === 0) { GN.copy(A.n); GF.copy(A.f); } else if (md === 1) { GN.set(0, 0.12, 1).normalize().applyQuaternion(GQC); GF.copy(A.f); } else if (md === 2) { GN.set(0, 0.06, 1).normalize().applyQuaternion(GQC); GF.set(0, 1, 0.12).normalize().applyQuaternion(GQC); } else { GN.set(0, 0.8, 0.6).applyQuaternion(GQC); GF.set(0, 0.7, -0.5).normalize().applyQuaternion(GQC); }
+    ch.wrist(s, GN, GF, GQ1, md === 2 ? 74 : md === 3 ? 60 : 30); if (this.gs !== s) { this.gs = s; (this.gq ||= new THREE.Quaternion()).copy(GQ1); } else this.gq.slerp(GQ1, 1 - Math.exp(-15 * dt)); ch.glove.quaternion.copy(this.gq);
+  }
   // 走到定點；回傳是否抵達
   goTo(x, z, v, dt, face = null) { const dx = x - this.x, dz = z - this.z, d = Math.hypot(dx, dz); if (d < 0.08) { if (face != null) this.r = angLerp(this.r, face, 1 - Math.exp(-10 * dt)); return true; } const s = Math.min(v, Math.max(1.2, d * 3)), k = Math.min(1, (s * dt) / d); this.x += dx * k; this.z += dz * k; this.r = angLerp(this.r, Math.atan2(dx, dz), 1 - Math.exp(-12 * dt)); this.pl.speed = s; this.pl.play(this.gm === 'bat' ? 'batwalk' : s < 2.6 ? 'walk' : 'run'); return false; }
   dispose() { this.ch.dispose(); this.sh.parent?.remove(this.sh); this.sh.material.dispose(); }
@@ -218,7 +224,7 @@ export class Cast {
     for (let it = 0; it < 3; it++) {
       gl.updateWorldMatrix(true, false); H.updateWorldMatrix(true, false); MB.copy(H.matrixWorld).invert().multiply(gl.matrixWorld); let cx = 0, cz = 0, n = 0, hit = false; for (let i = 0; i < S.length; i += 3) { const q = S_[n] || (S_[n] = new THREE.Vector3()); q.set(S[i] * sx, S[i + 1], S[i + 2]).applyMatrix4(MB); cx += q.x; cz += q.z; n++; } cx /= n; cz /= n; if (Math.hypot(cx, cz) > 0.75) return; let dx = cx * 0.8, dz = Math.max(cz, 0.2) + 0.25; const m = Math.hypot(dx, dz); dx /= m; dz /= m; let push = 0;
       for (let i = 0; i < n; i++) { const q = S_[i], R = faceR(q.y + 1.05, q.z, cat); if (R <= 0) continue; const c = q.x * q.x + q.z * q.z - R * R; if (c >= 0) continue; hit = true; const b = q.x * dx + q.z * dz; push = Math.max(push, -b + Math.sqrt(b * b - c)); }
-      if (!hit) return; push = Math.min(push + 0.004, 0.4); gl.getWorldQuaternion(QD); V5.setFromMatrixPosition(hb.matrixWorld); V1.set(dx * push, 0, dz * push).transformDirection(H.matrixWorld).multiplyScalar(push * a.ch.S); V5.add(V1); const sp = ch.bones[1]; V5.applyMatrix4(MB.copy(sp.matrixWorld).invert()); ch.ik(s, V5.x, V5.y - SH_Y, V5.z); hb.updateWorldMatrix(true, false); hb.getWorldQuaternion(QP); gl.quaternion.copy(QP.invert().multiply(QD));
+      if (!hit) return; push = Math.min(push + 0.004, 0.4); gl.getWorldQuaternion(QD); V5.setFromMatrixPosition(hb.matrixWorld); V1.set(dx * push, 0, dz * push).transformDirection(H.matrixWorld).multiplyScalar(push * a.ch.S); V5.add(V1); const sp = ch.bones[1]; V5.applyMatrix4(MB.copy(sp.matrixWorld).invert()); this.gwant(ch, QD); ch.ik(s, V5.x, V5.y - SH_Y, V5.z, 0, 0, GW); ch.wrist(s, GWN, GWF, gl.quaternion, 74);
     }
   }
   // 手套接球：先算出球會到哪裡，提早張開手套伸過去，另一手跟著護球；球進手套後順勢收回
@@ -236,11 +242,13 @@ export class Cast {
     if (k < 0.02 || !G) return; const hop = Math.max(0, G.p[1] - 1.72) * (got ? 1 : p ? smooth(clamp(1 - tl / 0.24, 0, 1)) : 0); a.hop = damp(a.hop || 0, hop, hop > (a.hop || 0) ? 30 : 10, dt); if (a.hop > 0.008) a.g.position.y += a.hop; /* 太高的球跳起來接 */
     // 手套方向：球袋迎向來球；腰部以上指尖朝上，低球指尖朝下
     const s = f.lefty ? 'R' : 'L', sg = f.lefty ? -1 : 1, fx = Math.sin(a.r), fz = Math.cos(a.r), n = V1.set(-G.v[0], -G.v[1], -G.v[2]).normalize(); n.x += fx * 0.3; n.y += 0.05; n.z += fz * 0.3; n.normalize(); const up = (pos === 'C' ? clamp((G.p[1] - 0.2) / 0.28, 0, 1) : clamp((G.p[1] - 0.72) / 0.34, 0, 1)) * 2 - 1, F = V2.set(fz * sg * (1 - Math.abs(up)) + fz * sg * 0.12, up, -fx * sg * (1 - Math.abs(up)) - fx * sg * 0.12); F.addScaledVector(n, -F.dot(n)).normalize(); const Y = V3b.copy(F).negate(), X = V4.crossVectors(Y, n).normalize(); QD.setFromRotationMatrix(MB.makeBasis(X, Y, n));
-    // 手的位置＝球的位置扣掉球袋到手掌的距離
-    const h = V5.set(0, -0.1, 0.035).multiplyScalar(CS).applyQuaternion(QD); h.set(G.p[0] - h.x, G.p[1] - h.y, G.p[2] - h.z); const sp = ch.bones[1]; sp.updateWorldMatrix(true, false); h.applyMatrix4(MB.copy(sp.matrixWorld).invert()); h.y -= SH_Y; const P = ch.pose, i = s === 'L' ? 12 : 15, o = s === 'L' ? 15 : 12, L = (q, w) => lerp(P[q], w, k); ch.hand(s, L(i, h.x), L(i + 1, h.y), L(i + 2, h.z), 0, 0, 0.29);
+    // 手的位置＝球的位置扣掉球袋到手掌的距離；手套角度先收進手腕極限，再重算一次手的位置
+    const sp = ch.bones[1], hb = ch.glove.parent, P = ch.pose, i = s === 'L' ? 12 : 15, o = s === 'L' ? 15 : 12, L = (q, w) => lerp(P[q], w, k), h = V5; this.gwant(ch, QD); QE.copy(ch.glove.quaternion);
+    for (let it = 0; it < 2; it++) { h.set(...pocket(ch.gKind)).multiplyScalar(CS).applyQuaternion(QD); h.set(G.p[0] - h.x, G.p[1] - h.y, G.p[2] - h.z); sp.updateWorldMatrix(true, false); h.applyMatrix4(MB.copy(sp.matrixWorld).invert()); h.y -= SH_Y; ch.hand(s, L(i, h.x), L(i + 1, h.y), L(i + 2, h.z), 0, 0, 0.29, GW); ch.wrist(s, GWN, GWF, QF, 72); hb.updateWorldMatrix(true, false); hb.getWorldQuaternion(QP); QD.copy(QP).multiply(QF); } ch.glove.quaternion.copy(QE).slerp(QF, k);
     const two = k * (pos === 'C' ? 0 : f.act === 'dive' ? 0 : 0.86); if (two > 0.02) ch.hand(s === 'L' ? 'R' : 'L', lerp(P[o], h.x - sg * 0.19, two), lerp(P[o + 1], h.y - 0.05, two), lerp(P[o + 2], h.z - 0.03, two), 0, 0, 0.29);
-    const hb = ch.glove.parent; hb.updateWorldMatrix(true, false); hb.getWorldQuaternion(QP); ch.glove.quaternion.slerp(QD.premultiply(QP.invert()), k);
   }
+  // 世界座標的手套方向 → 胸口座標的掌心與指尖
+  gwant(ch, q) { const sp = ch.bones[1]; sp.updateWorldMatrix(true, false); sp.getWorldQuaternion(QP).invert(); GWN.set(0, 0, 1).applyQuaternion(q).applyQuaternion(QP); GWF.set(0, -1, 0).applyQuaternion(q).applyQuaternion(QP); }
   dispose() { for (const a of this.map.values()) a.dispose(); this.map.clear(); }
 }
 export { angLerp, BASES };

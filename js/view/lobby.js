@@ -5,6 +5,7 @@ import { Stadium, SKY } from './stadium.js'; import { Crowd } from './crowd.js';
 import { PARKS } from '../data.js'; import { rad, lerp, clamp } from '../util.js';
 
 const FLY = [[[96, 46, 66], [0, 2, -40]], [[-20, 40, 92], [0, 0, -36]], [[-104, 46, 30], [0, 2, -44]], [[-96, 52, -96], [0, 4, -46]], [[20, 58, -170], [0, 6, -44]], [[116, 52, -84], [0, 4, -46]], [[96, 46, 66], [0, 2, -40]]], FLYD = [[[40, 20, 20], [0, 1, -40]], [[-40, 22, 22], [0, 1, -40]], [[-64, 26, -50], [0, 4, -24]], [[0, 22, -100], [0, 6, -8]], [[64, 26, -50], [0, 4, -24]], [[40, 20, 20], [0, 1, -40]]];
+const FLYO = [[[210, 86, 120], [0, 22, -52]], [[40, 78, 220], [0, 24, -52]], [[-190, 84, 120], [0, 24, -52]], [[-230, 92, -90], [0, 24, -52]], [[0, 84, -260], [0, 24, -52]], [[220, 92, -130], [0, 22, -52]], [[210, 86, 120], [0, 22, -52]]];
 export class Lobby {
   constructor(canvas, q = 1) { this.cv = canvas; this.q = q; this.on = false; this.t = 0; this.cam = new THREE.PerspectiveCamera(30, 1, 0.3, 1700); this.key = ''; this.acts = []; }
   async show({ park = 0, time = 'dusk', home = 0, away = 1, mode = 'stand', actors = [], fill = 0.35 }) {
@@ -18,8 +19,8 @@ export class Lobby {
   stop() { this.on = false; }
   frame(dt) {
     if (!this.st || !this.sc || !this.r) return; this.t += dt; const c = this.cam, P = this.port; this.st.update(this.t); this.crowd.update(dt, this.t * 1.7);
-    if (this.mode === 'fly') { const K = this.st.time === 'dome' ? FLYD : FLY, u = ((this.t / 52) % 1 + 1) % 1; c.position.set(...path(K.map((k) => k[0]), u)); c.fov = P ? 62 : 46; c.lookAt(...path(K.map((k) => k[1]), u)); c.clearViewOffset(); c.updateProjectionMatrix(); }
-    else { const s = Math.sin(this.t * 0.16) * 0.22, n = this.acts.length, d = P ? 8.4 : n > 1 ? 9.6 : 8; c.fov = 30; c.position.set(Math.sin(s) * d, 1.55, -20 + Math.cos(s) * d); c.lookAt(0, 1.12, -20); const ox = P ? 0 : this.vx ?? 0, oy = P ? this.h * (this.vy ?? 0.17) : -this.h * 0.02; c.setViewOffset(this.w, this.h, ox, oy, this.w, this.h); c.updateProjectionMatrix(); }
+    if (this.mode === 'fly') { const dm = this.st.time === 'dome', out = dm && Math.floor(this.t / 26) % 2 === 0; if (dm) { this.st.outside(out, this.sc); this.crowd.mesh.visible = !out; } const K = out ? FLYO : dm ? FLYD : FLY, u = ((this.t / 52) % 1 + 1) % 1; c.position.set(...path(K.map((k) => k[0]), u)); c.fov = P ? 62 : 46; c.lookAt(...path(K.map((k) => k[1]), u)); c.clearViewOffset(); c.updateProjectionMatrix(); }
+    else { if (this.st.isOut) { this.st.outside(false, this.sc); this.crowd.mesh.visible = true; } const s = Math.sin(this.t * 0.16) * 0.22, n = this.acts.length, d = P ? 8.4 : n > 1 ? 9.6 : 8; c.fov = 30; c.position.set(Math.sin(s) * d, 1.55, -20 + Math.cos(s) * d); c.lookAt(0, 1.12, -20); const ox = P ? 0 : this.vx ?? 0, oy = P ? this.h * (this.vy ?? 0.17) : -this.h * 0.02; c.setViewOffset(this.w, this.h, ox, oy, this.w, this.h); c.updateProjectionMatrix(); }
     for (const a of this.acts) { if (a.bk > 0 && (a.bk -= dt) <= 0) { a.gear(a.idle === 'practice' || a.idle === 'stance' ? 'bat' : 'cap'); a.pl.play(a.idle, { blend: 0.25, arg: { S: a.sty?.b } }); } a.update(dt, { bat: !!a.ch.hasBat }); } this.r.render(this.sc, c);
   }
   clear() { this.stop(); for (const a of this.acts) a.dispose(); this.acts = []; if (this.sc) { this.crowd?.dispose(); this.st?.dispose(); this.sc.traverse((o) => o.geometry?.dispose?.()); } this.sc = null; this.key = ''; }

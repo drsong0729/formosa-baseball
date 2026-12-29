@@ -138,7 +138,36 @@ export const GLOVE_C = ['#8A4B22', '#1E1C22', '#C98A3C', '#B23A2A', '#274C9A', '
 
 export const PN = 54; // 姿勢欄位數
 const RCH = (THI + SHI) * 0.996, _h = new V3(), _u = new V3(), _w = new V3(), _x = new V3(), _y = new V3(), _z = new V3(), _g = new V3(), _d = new V3(), _hc = new V3(), _tc = new V3(), _bc = new V3(), _e = new THREE.Euler(), _qf = new Q(), _m2 = new M4();
+// ── 人體關節極限（度）。頭轉不夠時由胸口、骨盆幫忙轉，視線方向不變 ──
+export const LIM = { headY: 74, headUp: 52, headDn: 48, headR: 34, spY: 46, spF: 72, spB: 26, spR: 32, hipF: 122, hipE: 28, hipA: 48, hipAd: 24, hipR: 42, knee: 142, dorsi: 32, plantar: 52, footY: 68, elbow: 0.128, armI: 96, armE: 104 };
+const LP = new Float32Array(PN), soft = (v, lo, hi) => { const w = 8; if (v > hi - w) { const e = v - hi + w; return hi - w + w * (1 - Math.exp(-e / w)); } if (v < lo + w) { const e = lo + w - v; return lo + w - w * (1 - Math.exp(-e / w)); } return v; };
+export function limitPose(P, lx = 0, ly = 0, m = 1, air = false) {
+  const Q2 = LP; Q2.set(P); const dg = 57.29578, hy = P[10] + ly * m * dg, hc = soft(hy, -LIM.headY, LIM.headY); let ex = hy - hc; Q2[10] = hc - ly * m * dg; Q2[7] += ex * 0.55; const sc = soft(Q2[7], -LIM.spY, LIM.spY); ex = Q2[7] - sc; Q2[7] = sc; Q2[1] += ex;
+  const hp = P[9] + lx * dg, hq = soft(hp, -LIM.headUp, LIM.headDn); Q2[9] = hq - lx * dg; Q2[11] = soft(P[11], -LIM.headR, LIM.headR); Q2[6] = soft(P[6], -LIM.spB, LIM.spF); Q2[8] = soft(P[8], -LIM.spR, LIM.spR);
+  for (const [i, s] of [[18, 1], [23, -1]]) { Q2[i] = clamp(P[i], -LIM.hipF, LIM.hipE); Q2[i + 1] = clamp(P[i + 1], -LIM.hipR, LIM.hipR); const z = clamp(P[i + 2] * s, -LIM.hipAd, LIM.hipA); Q2[i + 2] = z * s; Q2[i + 3] = clamp(P[i + 3], 0, LIM.knee); Q2[i + 4] = clamp(P[i + 4], -LIM.dorsi, LIM.plantar); } void air; return Q2;
+}
 const _v = new V3(), _v2 = new V3(), _q = new Q(), _q2 = new Q(), _m = new M4(), DOWN = new V3(0, -1, 0);
+// 手肘候選位置：繞一圈取樣
+const NS = 18, SC = Array.from({ length: NS }, (_, i) => { const a = ((i - NS / 2) / NS) * Math.PI * 2; return [Math.cos(a), Math.sin(a)]; }), CO = new Float32Array(NS), IA = rad(LIM.armI), EA = rad(LIM.armE);
+// 肩關節：上臂不能往後、往內過頭；上臂內外旋有極限；手肘不會埋進身體
+function reachIn(X, y, z, lim) { // X 朝自己那側為正
+  if (X < lim + 0.06) { const e = lim + 0.06 - X; X = lim + 0.06 - 0.06 * (1 - Math.exp(-e / 0.06)); } const h = clamp((0.62 - y) / 0.16, 0, 1) * clamp((y + 0.1) / 0.12, 0, 1); if (z > -0.08 && h > 0) { const q = X / 0.268, zm = 0.268 * Math.sqrt(Math.max(0, 1 - q * q)) * h * clamp((z + 0.08) / 0.1, 0, 1); if (z < zm + 0.03) { const e = zm + 0.03 - z; z = zm + 0.03 * Math.exp(-e / 0.03); } } RI[0] = X; RI[1] = z;
+}
+const RI = [0, 0];
+function shoulder(sg, ux, uy, uz, fx, fy, fz) {
+  let v = 0; const zm = uy < -0.7 ? -0.8 : uy > 0 ? -0.42 : lerp(-0.8, -0.42, (uy + 0.7) / 0.7); if (uz < zm) v += (zm - uz) * 3.2; const la = ux * sg, xm = uz > 0.25 ? -0.62 : -0.12; if (la < xm) v += (xm - la) * 2.4;
+  const ex = 0.25 * sg + ux * UP, ey = uy * UP, ez = uz * UP; if (ey < 0.08) { const r = Math.hypot(ex, ez * 1.1); if (r < 0.25) v += (0.25 - r) * 9; }
+  const k = uy > 0.35 ? clamp(1 - (uy - 0.35) / 0.5, 0, 1) : 1; if (k > 0) { // 參考方向：手臂下垂時，前臂朝前＝0，往內為內旋
+    const q = 1 / Math.max(0.06, 1 - uy), ax = -ux * uz * q, ay = uz, az = 1 - uz * uz * q, bx = -sg * (1 - ux * ux * q), by = -sg * ux, bz = sg * ux * uz * q; const c = fx * ax + fy * ay + fz * az, t = fx * bx + fy * by + fz * bz, m = Math.hypot(c, t), a = Math.atan2(t, c); const e = a > IA ? a - IA : a < -EA ? -EA - a : 0; v += e * 1.5 * Math.min(1, m * 1.6) * k; } return v;
+}
+// 前臂：掌心要朝向 want.n，需要的旋轉超過極限就加分
+function forearm(sg, ux, uy, uz, fx, fy, fz, w) {
+  _x.set(ux, uy, uz); _y.set(fx, fy, fz); palmN(sg, _x, _y, _z); const q = w.n, c = q.dot(_z), rx = (fy * _z.z - fz * _z.y) * sg, ry = (fz * _z.x - fx * _z.z) * sg, rz = (fx * _z.y - fy * _z.x) * sg, t = q.x * rx + q.y * ry + q.z * rz, a = Math.abs(Math.atan2(t, c)), m = Math.hypot(c, t), b = Math.acos(clamp(w.f.x * fx + w.f.y * fy + w.f.z * fz, -1, 1)); return Math.max(0, a - 1.45) * 0.9 * Math.min(1, m * 1.5) + Math.max(0, b - 0.9) * 0.7;
+}
+// 拇指朝上（前臂中立）時的掌心方向：由上臂與前臂的平面決定，手臂接近伸直時改用上臂方向推算
+function palmN(sg, u, f, out) {
+  const q = 1 / Math.max(0.06, 1 - u.y), bx = -sg * (1 - u.x * u.x * q), by = -sg * u.x, bz = sg * u.x * u.z * q; let x = (u.y * f.z - u.z * f.y) * sg, y = (u.z * f.x - u.x * f.z) * sg, z = (u.x * f.y - u.y * f.x) * sg; const l = Math.hypot(x, y, z), k = clamp((l - 0.12) / 0.3, 0, 1), i = l > 1e-4 ? k / l : 0; x = x * i + bx * (1 - k); y = y * i + by * (1 - k); z = z * i + bz * (1 - k); const d = x * f.x + y * f.y + z * f.z; out.set(x - d * f.x, y - d * f.y, z - d * f.z); if (out.lengthSq() < 1e-4) out.set(-sg, 0, 0); return out.normalize();
+}
 export class Chibi {
   constructor(o) {
     const { look, kind = 'player', team = 0, home = true, num = '', name = '', texK = 0.5, outline = true, head = 'cap', scale = 1 } = o;
@@ -161,8 +190,8 @@ export class Chibi {
   setBat(on, ci = 0) { if (!on) { if (this.bat) this.bat.visible = false; this.hasBat = false; return; } if (!this.bat) { this.bat = new THREE.Group(); const m = toon({ color: BAT_C[ci % 5], vertexColors: true }); this.bat.add(new THREE.Mesh(batGeo(), m)); if (this.out) this.bat.add(new THREE.Mesh(batGeo(), outlineMat())); this.inner.add(this.bat); } this.bat.visible = true; this.hasBat = true; }
   face(i) { const u = this.mat.userData.uFace || (this.mat.userData.uFace = { value: 0 }); u.value = i; this.fx = i; }
   // 依目前 pose 陣列設定骨架。P 欄位見 anim.js
-  apply(P, { bat = false, mirror = 1, air = false } = {}) {
-    const B = this.bones, r = rad, m = mirror; const L = m === 1 ? 1 : -1; const rx = r(P[0]), ry = r(P[1]) * m, rz = r(P[2]) * m;
+  apply(P0, { bat = false, mirror = 1, air = false } = {}) {
+    const P = limitPose(P0, this.lx, this.ly, mirror, air), B = this.bones, r = rad, m = mirror; const L = m === 1 ? 1 : -1; const rx = r(P[0]), ry = r(P[1]) * m, rz = r(P[2]) * m;
     const tL = m === 1 ? 18 : 23, tR = m === 1 ? 23 : 18; const legH = (i) => { const a = rx + r(P[i]), z = r(P[i + 2]); return HIP + THI * Math.cos(a) * Math.cos(z) + SHI * Math.cos(a + r(P[i + 3])) * Math.cos(z * 0.6) + ANK; };
     const gy = air ? 0.58 : Math.max(legH(18), legH(23)); B[0].position.set(P[3] * m, gy + P[4], P[5]); B[0].rotation.set(rx, ry, rz, 'YXZ');
     B[1].rotation.set(r(P[6]), r(P[7]) * m, r(P[8]) * m, 'YXZ'); B[2].rotation.set(r(P[9]) + this.lx, r(P[10]) * m + this.ly, r(P[11]) * m, 'YXZ');
@@ -172,16 +201,17 @@ export class Chibi {
     // 頭、胸、腹的碰撞球（人物座標），球棒與手不會穿進身體
     const hr = this.headN && this.headN[0] === 'h' && this.headN[1] === 'e' ? 0.365 : 0.325; _hc.set(0, 0.302, 0).applyMatrix4(B[2].matrix);
     if (bat && this.bat) { // P[28..30] 握把位置、P[31..33] 棒頭方向（人物座標）
-      _g.set(P[28] * m, P[29], P[30]); _d.set(P[31] * m, P[32], P[33]).normalize(); _tc.set(0, 0.25, 0).applyMatrix4(_m); _bc.set(0, 0.05, 0).applyMatrix4(_m); _w.copy(_hc).applyMatrix4(_m); for (let k = 0; k < 2; k++) { this.clear(_w, hr + 0.05, 0); this.clear(_tc, 0.245, 0.1); this.clear(_bc, 0.235, 0.1); }
+      _g.set(P[28] * m, P[29], P[30]); _d.set(P[31] * m, P[32], P[33]).normalize(); _tc.set(0, 0.25, 0).applyMatrix4(_m); _bc.set(0, 0.05, 0).applyMatrix4(_m); _w.copy(_hc).applyMatrix4(_m); _m2.copy(_m).invert(); for (let k = 0; k < 3; k++) { if (k < 2) { this.clear(_w, hr + 0.05, 0); this.clear(_tc, 0.245, 0.1); this.clear(_bc, 0.235, 0.1); } _g.applyMatrix4(_m2); reachIn(_g.x * m, _g.y, _g.z, -0.2); _g.x = RI[0] * m; _g.z = RI[1]; if (P[50] < 0.4) { reachIn(-_g.x * m, _g.y, _g.z, -0.24); _g.x = -RI[0] * m; _g.z = RI[1]; } _g.applyMatrix4(_m); }
       // 手構得到的範圍：太遠就把握把拉回來，手不會離開球棒
       _m2.copy(_m).invert(); for (let k = 0; k < 2; k++) for (const [sx, s, on] of [[0.25 * m, 0.055, 1], [-0.25 * m, P[51] || 0.165, P[50] < 0.4]]) { if (!on) continue; _u.set(sx, SH_Y, 0).applyMatrix4(_m); _y.copy(_g).addScaledVector(_d, s).sub(_u); const q = _y.length(); if (q > 0.55) _g.addScaledVector(_y, (0.55 - q) / q); }
       this.bat.position.copy(_g); this.bat.quaternion.setFromUnitVectors(_v2.set(0, 1, 0), _d); const lo = m === 1 ? 'L' : 'R', hi = m === 1 ? 'R' : 'L'; _m2.copy(_m).invert(); const p1 = _x.copy(_g).addScaledVector(_d, 0.055).applyMatrix4(_m2); this.ik(lo, p1.x, p1.y - SH_Y, p1.z, P[34], P[48]); const p2 = _x.copy(_g).addScaledVector(_d, P[51] || 0.165).applyMatrix4(_m2), o = P[50]; if (o > 0.002) { const k = m === 1 ? 15 : 12; _y.set(P[15] * m, P[16] + SH_Y, P[17]); void k; p2.lerp(_y, o); } this.ik(hi, p2.x, p2.y - SH_Y, p2.z, P[35], P[49]);
     } else { const a = m === 1 ? 12 : 15, b = m === 1 ? 15 : 12; this.hand('L', P[a] * L, P[a + 1], P[a + 2], P[m === 1 ? 34 : 35], P[m === 1 ? 48 : 49], hr); this.hand('R', P[b] * L, P[b + 1], P[b + 2], P[m === 1 ? 35 : 34], P[m === 1 ? 49 : 48], hr); }
+    if (this.glove && this.arm) this.wrist(this.gSide, this.arm[this.gSide].n, this.arm[this.gSide].f, this.glove.quaternion, 20);
   }
   // 手的目標若落在頭或軀幹裡，推到表面再伸手
-  hand(s, x, y, z, sw, ez, hr) {
+  hand(s, x, y, z, sw, ez, hr, want = null) {
     y += SH_Y; let dx = x - _hc.x, dy = y - _hc.y, dz = z - _hc.z, d = Math.hypot(dx, dy, dz), R = hr + 0.045; if (d < R) { if (d < 0.02) { dz = 1; d = 1; } const k = R / d; x = _hc.x + dx * k; y = _hc.y + dy * k; z = _hc.z + dz * k; }
-    if (y < 0.36 && y > -0.06) { d = Math.hypot(x, z); if (d < 0.225) { if (d < 0.02) { x = 0; z = 0.225; } else { const k = 0.225 / d; x *= k; z *= k; } } } this.ik(s, x, y - SH_Y, z, sw, ez);
+    if (y < 0.36 && y > -0.06) { d = Math.hypot(x, z); if (d < 0.225) { if (d < 0.02) { x = 0; z = 0.225; } else { const k = 0.225 / d; x *= k; z *= k; } } } { const g = s === 'L' ? 1 : -1; reachIn(x * g, y, z, -0.15); x = RI[0] * g; z = RI[1]; } this.ik(s, x, y - SH_Y, z, sw, ez, want);
   }
   // 球棒避開一顆碰撞球：握把退一點、棒身轉開
   clear(c, R, s0) {
@@ -190,25 +220,38 @@ export class Chibi {
   }
   // 腳掌定位：給腳的落點，反推大腿與膝蓋；腳踩住地面，骨盆高度自動不超過腿長
   plant(P, w, m, air) {
-    const B = this.bones, r = rad, qp = B[0].quaternion, S = [[J.legL, m === 1 ? 38 : 43, 0.112], [J.legR, m === 1 ? 43 : 38, -0.112]]; let y = P[37]; const f = [];
+    const B = this.bones, r = rad, qp = B[0].quaternion, S = [[J.legL, m === 1 ? 38 : 43, 0.112], [J.legR, m === 1 ? 43 : 38, -0.112]]; let y = P[37]; const f = []; const py0 = Math.atan2(2 * (qp.w * qp.y + qp.x * qp.z), 1 - 2 * (qp.y * qp.y + qp.x * qp.x)); for (const [, i] of S) { const kw = P[i === 38 ? 52 : 53], lift = this.heel?.[i] || 0; if (kw < 0.5) { let d = P[i + 3] * m - py0 * 57.29578; d -= Math.round(d / 360) * 360; const c = clamp(d, -LIM.footY, LIM.footY); P[i + 3] = (py0 * 57.29578 + c) * m; } if (lift > 0.5 && P[i + 4] >= 0) P[i + 4] = Math.max(P[i + 4], Math.min(LIM.plantar, P[i + 4] * 0.4 + lift)); }
     for (const [, i, hx] of S) { const pt = r(P[i + 4]), kw = P[i === 38 ? 52 : 53], fx = P[i] * m, fy = ANK + P[i + 1] + (pt > 0 ? 0.1 * Math.sin(pt) : 0.05 * Math.sin(-pt)) * (1 - kw), fz = P[i + 2], h = new V3(hx, -0.02, 0).applyQuaternion(qp), a = B[0].position.x + h.x - fx, b = B[0].position.z + h.z - fz; f.push([fx, fy, fz, h]); y = Math.min(y, fy + Math.sqrt(Math.max(0.03, RCH * RCH - a * a - b * b)) - h.y); }
     B[0].position.y = lerp(B[0].position.y, y + P[4], w); void air;
     S.forEach(([b, i], k) => {
       const [fx, fy, fz, h] = f[k]; _h.set(fx - B[0].position.x - h.x, fy - B[0].position.y - h.y, fz - B[0].position.z - h.z); const d = clamp(_h.length(), 0.06, RCH); _h.normalize(); const yaw = r(P[i + 3]) * m, py = Math.atan2(2 * (qp.w * qp.y + qp.x * qp.z), 1 - 2 * (qp.y * qp.y + qp.x * qp.x)), dy = Math.atan2(Math.sin(py - yaw), Math.cos(py - yaw)), ky = yaw + dy * 0.3; _z.set(Math.sin(ky), 0.15, Math.cos(ky)); { const kw = P[i === 38 ? 52 : 53]; if (kw > 0.001) _z.set(lerp(_z.x, Math.sin(yaw) * 0.35, kw), lerp(0.15, -1, kw), lerp(_z.z, 0.35, kw)); } /* 單膝跪：膝蓋朝下著地 */ _z.addScaledVector(_h, -_z.dot(_h)); if (_z.lengthSq() < 1e-4) _z.set(0, 1, 0).addScaledVector(_h, -_h.y); _z.normalize();
       const a = Math.acos(clamp((THI * THI + d * d - SHI * SHI) / (2 * THI * d), -1, 1)); _u.copy(_h).multiplyScalar(Math.cos(a)).addScaledVector(_z, Math.sin(a)); _y.copy(_u).negate(); _z.addScaledVector(_u, -_z.dot(_u)).normalize(); _x.crossVectors(_y, _z); _qf.setFromRotationMatrix(_m2.makeBasis(_x, _y, _z)); const kn = Math.PI - Math.acos(clamp((THI * THI + SHI * SHI - d * d) / (2 * THI * SHI), -1, 1));
-      _q.copy(qp).invert().multiply(_qf); B[b].quaternion.slerp(_q, w); const k0 = lerp(B[b + 1].rotation.x, kn, w); B[b + 1].rotation.set(k0, 0, 0); _q2.copy(qp).multiply(B[b].quaternion).multiply(B[b + 1].quaternion).invert(); _q.setFromEuler(_e.set(r(P[i + 4]), yaw, 0, 'YXZ')); _q2.multiply(_q); B[b + 2].quaternion.slerp(_q2, w);
+      _q.copy(qp).invert().multiply(_qf); B[b].quaternion.slerp(_q, w); const k0 = lerp(B[b + 1].rotation.x, kn, w); B[b + 1].rotation.set(k0, 0, 0); _q2.copy(qp).multiply(B[b].quaternion).multiply(B[b + 1].quaternion); { _v.set(0, 1, 0).applyQuaternion(_q2); const fw = _v.x * Math.sin(yaw) + _v.z * Math.cos(yaw), lean = Math.atan2(fw, _v.y) * 57.29578, h = (this.heel ||= { 38: 0, 43: 0 }); const want = P[i === 38 ? 52 : 53] > 0.4 ? 0 : clamp(lean - LIM.dorsi, 0, 46); h[i] += (want - h[i]) * 0.5; } _q2.invert(); _q.setFromEuler(_e.set(r(P[i + 4]), yaw, 0, 'YXZ')); _q2.multiply(_q); B[b + 2].quaternion.slerp(_q2, w);
     });
   }
-  // 兩段式手臂 IK（目標為胸口座標，原點在兩肩中央）
-  ik(s, x, y, z, sw = 0, fz = 0) {
-    const sg = s === 'L' ? 1 : -1, b = s === 'L' ? J.armL : J.armR, B = this.bones; let dx = x - 0.25 * sg, dy = y, dz = z; let d = Math.hypot(dx, dy, dz); const l1 = UP, l2 = FO + HA, mx = l1 + l2, st = clamp(d / mx, 1, 1.32); d = Math.min(d, mx * 0.999 * 1.0); if (d < 0.05) d = 0.05; const n = Math.hypot(dx, dy, dz) || 1; dx /= n; dy /= n; dz /= n;
-    const ca = clamp((l1 * l1 + d * d - l2 * l2) / (2 * l1 * d), -1, 1), a = Math.acos(ca); // 手肘方向：預設向下、向外、向後
-    _v.set(sg * 0.55 + sw * 0.01 * sg, -0.75, -0.5 + fz); const dot = _v.x * dx + _v.y * dy + _v.z * dz; _v.x -= dot * dx; _v.y -= dot * dy; _v.z -= dot * dz; if (_v.lengthSq() < 1e-4) _v.set(0, 0, -1); _v.normalize(); const sa = Math.sin(a), co = Math.cos(a), ux = dx * co + _v.x * sa, uy = dy * co + _v.y * sa, uz = dz * co + _v.z * sa;
-    _q.setFromUnitVectors(DOWN, _v2.set(ux, uy, uz)); B[b].quaternion.copy(_q); const ex = ux * l1, ey = uy * l1, ez = uz * l1; _v2.set(dx * d - ex, dy * d - ey, dz * d - ez).normalize().applyQuaternion(_q2.copy(_q).invert()); B[b + 1].quaternion.setFromUnitVectors(DOWN, _v2); B[b + 1].position.y = -UP * st; B[b + 2].position.y = -FO * st;
+  // 兩段式手臂 IK（目標為胸口座標，原點在兩肩中央）。手肘可以繞「肩到手」的軸轉一圈，挑最自然、不超過肩關節活動範圍的位置
+  // want：希望的掌心方向 n 與指尖方向 f（戴手套接球時用），會一併考慮前臂旋轉的極限
+  ik(s, x, y, z, sw = 0, fz = 0, want = null) {
+    const sg = s === 'L' ? 1 : -1, b = s === 'L' ? J.armL : J.armR, B = this.bones; let dx = x - 0.25 * sg, dy = y, dz = z; let d = Math.hypot(dx, dy, dz); const l1 = UP, l2 = FO + HA, mx = l1 + l2, st = clamp(d / mx, 1, 1.32), n = d || 1; dx /= n; dy /= n; dz /= n; if (d < 1e-3) { dx = 0; dy = -1; dz = 0; } d = clamp(d, LIM.elbow, mx * 0.999);
+    const ca = clamp((l1 * l1 + d * d - l2 * l2) / (2 * l1 * d), -1, 1), sa = Math.sqrt(1 - ca * ca); // 手肘方向：預設向下、向外、向後
+    _v.set(sg * 0.55 + sw * 0.01 * sg, -0.75, -0.5 + fz); const dot = _v.x * dx + _v.y * dy + _v.z * dz; _v.x -= dot * dx; _v.y -= dot * dy; _v.z -= dot * dz; if (_v.lengthSq() < 1e-4) { _v.set(0, 0, -1); const q = -dz; _v.x -= q * dx; _v.y -= q * dy; _v.z -= q * dz; } _v.normalize();
+    const K0 = (this.elb ||= { L: new V3(), R: new V3() })[s], hp = !LIM.raw && K0.lengthSq() > 0.5; let kx = 0, ky = 0, kz = 0; if (hp) { const q = K0.x * dx + K0.y * dy + K0.z * dz; kx = K0.x - q * dx; ky = K0.y - q * dy; kz = K0.z - q * dz; const l = Math.hypot(kx, ky, kz); if (l < 0.2) kx = ky = kz = 0; else { kx /= l; ky /= l; kz /= l; } } const px = _v.x, py = _v.y, pz = _v.z, qx = dy * pz - dz * py, qy = dz * px - dx * pz, qz = dx * py - dy * px; let mn = 1e9; if (sa > 0.02 && !LIM.raw) {
+      for (let i = 0; i < NS; i++) { const c = SC[i][0], t = SC[i][1], ox = px * c + qx * t, oy = py * c + qy * t, oz = pz * c + qz * t, ux = dx * ca + ox * sa, uy = dy * ca + oy * sa, uz = dz * ca + oz * sa, fx = (dx * d - ux * l1) / l2, fy = (dy * d - uy * l1) / l2, f2 = (dz * d - uz * l1) / l2; const v = (1 - c) * 0.34 + shoulder(sg, ux, uy, uz, fx, fy, f2) + (want ? forearm(sg, ux, uy, uz, fx, fy, f2, want) : 0) + (hp ? (1 - ox * kx - oy * ky - oz * kz) * 0.16 : 0); CO[i] = v; if (v < mn) mn = v; }
+      let ax = 0, ay = 0, az = 0; for (let i = 0; i < NS; i++) { const w = Math.exp(-(CO[i] - mn) * 26), c = SC[i][0], t = SC[i][1]; ax += (px * c + qx * t) * w; ay += (py * c + qy * t) * w; az += (pz * c + qz * t) * w; } _v.set(ax, ay, az); if (_v.lengthSq() < 1e-3) _v.set(px, py, pz); _v.normalize(); if (hp && kx * kx + ky * ky + kz * kz > 0.5) { const c = clamp(_v.x * kx + _v.y * ky + _v.z * kz, -1, 1); if (c < 0.82) { /* 一格最多轉約 35 度，手肘不會瞬間翻面 */ let tx = _v.x - c * kx, ty = _v.y - c * ky, tz = _v.z - c * kz, l = Math.hypot(tx, ty, tz); if (l < 1e-3) { tx = qx; ty = qy; tz = qz; l = 1; } _v.set(kx * 0.82 + (tx / l) * 0.572, ky * 0.82 + (ty / l) * 0.572, kz * 0.82 + (tz / l) * 0.572); } } } K0.copy(_v);
+    const ux = dx * ca + _v.x * sa, uy = dy * ca + _v.y * sa, uz = dz * ca + _v.z * sa, A = (this.arm ||= { L: { u: new V3(), f: new V3(), n: new V3() }, R: { u: new V3(), f: new V3(), n: new V3() } })[s];
+    _q.setFromUnitVectors(DOWN, _v2.set(ux, uy, uz)); B[b].quaternion.copy(_q); A.u.set(ux, uy, uz); A.f.set(dx * d - ux * l1, dy * d - uy * l1, dz * d - uz * l1).normalize(); _v2.copy(A.f).applyQuaternion(_q2.copy(_q).invert()); B[b + 1].quaternion.setFromUnitVectors(DOWN, _v2); B[b + 1].position.y = -UP * st; B[b + 2].position.y = -FO * st;
+    // 手腕中立位置：拇指朝上時的掌心方向，手掌跟著前臂轉
+    palmN(sg, A.u, A.f, A.n); _q2.copy(_q).multiply(B[b + 1].quaternion).invert(); _x.crossVectors(A.n, A.f).multiplyScalar(sg).applyQuaternion(_q2); B[b + 2].quaternion.setFromAxisAngle(_y.set(0, 1, 0), Math.atan2(_x.x, _x.z));
+  }
+  // 手腕：給想要的掌心方向 n 與指尖方向 f（胸口座標），收進前臂旋轉與手腕彎折的極限，回傳手套在手骨底下的旋轉
+  wrist(s, n, f, out, bend = 58, pro = 88, sup = 92) {
+    const A = this.arm?.[s]; if (!A) return out.identity(); const sg = s === 'L' ? 1 : -1; _x.copy(f).normalize(); const an = Math.acos(clamp(_x.dot(A.f), -1, 1)), lim = rad(bend); if (an > lim) { _y.copy(_x).addScaledVector(A.f, -_x.dot(A.f)); if (_y.lengthSq() < 1e-5) _y.copy(A.n); _y.normalize(); _x.copy(A.f).multiplyScalar(Math.cos(lim)).addScaledVector(_y, Math.sin(lim)); }
+    _q.setFromUnitVectors(A.f, _x); _y.copy(A.n).applyQuaternion(_q); _z.crossVectors(_x, _y).multiplyScalar(sg); /* _y 中立掌心、_z 前臂外旋（掌心朝上）方向 */ const c = n.dot(_y), t = n.dot(_z); let a = Math.atan2(t, c); a = clamp(a, -rad(pro), rad(sup)); if (Math.hypot(c, t) < 0.08) a = 0; _y.multiplyScalar(Math.cos(a)).addScaledVector(_z, Math.sin(a)); // 掌心
+    _z.copy(_y); _y.copy(_x).negate(); _x.crossVectors(_y, _z); _q.setFromRotationMatrix(_m2.makeBasis(_x, _y, _z)); const b = s === 'L' ? J.armL : J.armR, B = this.bones; _q2.copy(B[b].quaternion).multiply(B[b + 1].quaternion).multiply(B[b + 2].quaternion).invert(); return out.copy(_q2).multiply(_q);
   }
   lookTo(wx, wy, wz, k = 0.25) { // 頭部注視
     const g = this.group, dx = wx - g.position.x, dz = wz - g.position.z, yaw = Math.atan2(dx, dz) - g.rotation.y - rad(this.pose[1] + this.pose[7]) * (this.mir || 1); let a = Math.atan2(Math.sin(yaw), Math.cos(yaw)); a = clamp(a, -1.15, 1.15); const d = Math.hypot(dx, dz) || 1, p = clamp(-Math.atan2(wy - 1.35 * this.S, d), -0.75, 0.5); this.ly += (a - rad(this.pose[10]) * (this.mir || 1) - this.ly) * k; this.lx += (p - rad(this.pose[9] + this.pose[6]) * 0.8 - this.lx) * k;
   }
   dispose() { this.tex.dispose(); this.mat.dispose(); this.skel.dispose(); this.group.parent?.remove(this.group); }
 }
-export { Geo, sph, cyl, T, cellUV };
+export { Geo, sph, cyl, T, cellUV, shoulder };

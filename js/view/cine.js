@@ -7,6 +7,8 @@ export function path(K, u) { // Catmull-Rom 鏡頭路徑
   const n = K.length - 1, f = clamp(u, 0, 1) * n, i = Math.min(n - 1, Math.floor(f)), t = f - i, g = (k) => K[clamp(k, 0, n)]; return K[0].map((_, j) => cr(g(i - 1)[j], g(i)[j], g(i + 1)[j], g(i + 2)[j], t));
 }
 const FLY = [[[-24, 66, -196], [0, 6, -50]], [[122, 58, -96], [0, 4, -46]], [[120, 53, 26], [0, 2, -42]], [[48, 49, 76], [0, 0, -38]], [[8, 37, 42], [0, 0, -34]], [[2, 13, 15], [0, 1, -27]]];
+// 大巨蛋館外空拍
+const DOUT = [[[-250, 92, 150], [0, 22, -50]], [[-168, 80, 188], [0, 24, -52]], [[-40, 70, 206], [0, 26, -56]], [[60, 58, 176], [0, 26, -52]]];
 const FLYD = [[[0, 22, -104], [0, 8, -10]], [[62, 30, -78], [0, 4, -24]], [[70, 27, -10], [-6, 2, -34]], [[26, 20, 36], [0, 1, -36]], [[1, 11, 30], [0, 1, -26]]];
 
 export class Cine {
@@ -25,7 +27,7 @@ export const cam = (v, p, l, f, hm = 0.6, k = 60, cut = false) => v.look(p, l, v
 // ── 賽前 ─────────────────────────────────
 export function preGame(v, info, cb) {
   const core = v.core, gs = core.gs, dome = core.park.roof === 'dome', D = v.st.dug, S = v.st.stage, rng = new RNG(gs.park * 7 + 3), K = dome ? FLYD : FLY, KP = K.map((k) => k[0]), KL = K.map((k) => k[1]);
-  const fly = { d: 9, cap: { k: 'park' }, on: () => { hideCoach(v, true); for (const k in v.ump) v.ump[k].show(false); v.cineLv = 0.75; v.cineLvA = 0.5; v.crowd.wave(); }, up: (t, dt, u, x, cut) => { const e = u * u * (3 - 2 * u) * 0.5 + u * 0.5; const w = v.port ? 1.12 : 1, p = path(KP, e), l = path(KL, e); cam(v, [p[0] * w, p[1] * w, p[2] * w], l, dome ? 58 : 50, 0.72, 60, cut); } };
+  const fly = { d: 9, cap: { k: 'park' }, on: () => { hideCoach(v, true); for (const k in v.ump) v.ump[k].show(false); v.cineLv = 0.75; v.cineLvA = 0.5; v.crowd.wave(); }, up: (t, dt, u, x, cut) => { if (dome) { const o = u < 0.42; if (o !== v.st.isOut) { v.st.outside(o, v.scene); v.crowd.mesh.visible = !o; cut = true; } if (o) { const q = u / 0.42, e = q * q * (3 - 2 * q) * 0.4 + q * 0.6; cam(v, path(DOUT.map((k) => k[0]), e), path(DOUT.map((k) => k[1]), e), v.port ? 66 : 50, 0.72, 60, cut); return; } u = (u - 0.42) / 0.58; } const e = u * u * (3 - 2 * u) * 0.5 + u * 0.5; const w = v.port ? 1.12 : 1, p = path(KP, e), l = path(KL, e); cam(v, [p[0] * w, p[1] * w, p[2] * w], l, dome ? 58 : 50, 0.72, 60, cut); } };
   const sq = (st, sg, sec, k) => ({ d: sec, cap: { k }, on: () => { v.cineLv = 1; v.cineLvA = 1; }, up: (t, dt, u, x, cut) => { const f = [Math.sin(st.ry), Math.cos(st.ry)], r = [f[1], -f[0]], a = lerp(-3.4, 2.6, u) * sg, d = lerp(8.6, 7.2, u); cam(v, [st.x + f[0] * d + r[0] * a, st.y + 1.5 + u * 0.5, st.z + f[1] * d + r[1] * a], [st.x + r[0] * a * 0.35, st.y + 1.35, st.z + r[1] * a * 0.35], 40, 0.6, 60, cut); } });
   // 裁判四人由本壘後方並肩走進場
   const U = ['C', 1, 2, 3], ux = [-1.05, 1.05, 3.1, -3.1];
