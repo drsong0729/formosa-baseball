@@ -17,7 +17,7 @@ async function google() { return (G ||= (await import('./cloud-google.js')).make
 // ── 登入／登出 ──
 async function enter(kind, d, info) {
   drv = d; const ns = (kind === 'claude' ? 'c_' : 'u_') + hash(d.uid); set({ kind, uid: d.uid, name: info.name || 'Claude 帳號', photo: info.photo || '', email: info.email || '', sync: 'busy', ns }); SV.setNs(ns);
-  await pull(); if (kind === 'claude' && acct.sync === 'ok') { await oldCloud().catch((e) => console.warn(e)); SV.adopt('g', ns); mark('*'); tell(); } return acct; // 先看雲端有什麼，再把這台的進度放進空欄位
+  if (kind === 'google') google().then((g) => g.accReg()).catch((e) => console.info('帳號名單', e?.code || e)); await pull(); if (kind === 'claude' && acct.sync === 'ok') { await oldCloud().catch((e) => console.warn(e)); SV.adopt('g', ns); mark('*'); tell(); } return acct; // 先看雲端有什麼，再把這台的進度放進空欄位
 }
 let rdy; export const whenReady = new Promise((r) => (rdy = r));
 export async function init() {
@@ -34,6 +34,7 @@ export const msg = (e) => { const c = e?.code || ''; return /popup-closed|cancel
 const ADMIN = '4w4u3vfncw7d';
 export const isAdmin = () => acct.kind === 'google' && hash(acct.email.toLowerCase()) === ADMIN;
 export const fbSend = async (t) => (await google()).fbSend(t); export const fbList = async (a) => (await google()).fbList(a); export const fbDel = async (id) => (await google()).fbDel(id);
+export const accList = async (a) => (await google()).accList(a); export const accCount = async () => (await google()).accCount();
 
 // ── 同步 ──
 let line = Promise.resolve(); const inLine = (f) => { const p = line.then(f, f); line = p.catch(() => {}); return p; };
@@ -61,7 +62,7 @@ export const flush = () => { clearTimeout(tm); return inLine(pushAll); };
 export async function fetchSlot(slot) {
   const m = SV.rawMeta()[slot]; if (!m?.remote) return; if (!drv) throw new Error('要先登入才能下載這份進度'); await inLine(async () => { const C = ((await drv.get('acct')) || {}).metas?.[slot]; if (!C || C.del) throw new Error('雲端找不到這份進度'); let t = ''; for (let i = 0; i < C.n; i++) { const d = await drv.get(`sv-${slot}-${i}`); if (!d || d.ver !== C.ver) throw new Error('另一台裝置正在上傳這份進度，過一分鐘再試'); t += d.d; } SV.putText(slot, SV.unb64(t), { ...C, base: C.ver }); });
 }
-export async function wipeCloud() { if (!drv) return; await inLine(async () => { const D = await drv.get('acct'); for (const [s, m] of Object.entries(D?.metas || {})) for (let i = 0; i < (m.n || 0); i++) await drv.del(`sv-${s}-${i}`); await drv.del('acct'); }); SV.clearNs(acct.ns); tell(); }
+export async function wipeCloud() { if (!drv) return; await inLine(async () => { const D = await drv.get('acct'); for (const [s, m] of Object.entries(D?.metas || {})) for (let i = 0; i < (m.n || 0); i++) await drv.del(`sv-${s}-${i}`); await drv.del('acct'); if (acct.kind === 'google') await (await google()).accDel().catch(() => {}); }); SV.clearNs(acct.ns); tell(); }
 // 舊版雲端備份（三個欄位）搬過來，只做一次
 async function oldCloud() { if (await drv.get('acct')) return; for (const s of [1, 2, 3]) { const m = await drv.get('meta' + s); if (!m) continue; const A = SV.allMeta(); if (Object.values(A).some((x) => x.name === m.name && x.mode === m.mode && x.at >= m.at - 60000)) continue; let t = ''; for (let i = 0; i < m.n; i++) { const d = await drv.get(`s${s}-${i}`); if (!d || d.ver !== m.ver) { t = ''; break; } t += d.d; } if (!t) continue; let k = m.mode === 'career' ? SV.freeCareer() : A.gm ? null : 'gm'; if (!k) { let i = 1; while (A['x' + i]) i++; k = 'x' + i; } const { n, ver, ...q } = m; void n; void ver; SV.putText(k, SV.unb64(t), { ...q, dirty: 1 }); } }
 document.addEventListener?.('visibilitychange', () => { if (document.hidden && drv) flush(); });

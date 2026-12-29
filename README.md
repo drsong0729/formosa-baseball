@@ -106,7 +106,7 @@ python3 -m http.server 8000
 5. 意見回饋：把規則裡的 `管理員的Gmail` 換成你的信箱，並把 `js/cloud.js` 的 `ADMIN` 換成同一個信箱的 `hash()` 結果（只影響要不要顯示管理畫面）。
 6. 把網頁應用程式的 `apiKey`、`authDomain`、`projectId`、`appId` 填進 `js/firebase-config.js`。
 
-`apiKey` 是公開的識別碼，可以放在網頁裡；資料由 `firestore.rules` 保護，每位玩家只能讀寫自己的存檔；意見回饋只有管理員能讀。
+`apiKey` 是公開的識別碼，可以放在網頁裡；資料由 `firestore.rules` 保護，每位玩家只能讀寫自己的存檔；意見回饋與帳號名單只有管理員能讀。
 
 ## 進階數據
 

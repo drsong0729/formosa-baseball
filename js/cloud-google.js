@@ -11,6 +11,11 @@ export async function make(cfg) {
     fbSend: (text) => { const u = auth.currentUser; if (!u) throw new Error('請先登入'); return F.addDoc(F.collection(db, 'feedback'), { uid: u.uid, name: (u.displayName || '').slice(0, 80), email: u.email || '', text, at: F.serverTimestamp() }); },
     fbList: async (after, n = 30) => { const s = await F.getDocs(F.query(F.collection(db, 'feedback'), F.orderBy('at', 'desc'), ...(after ? [F.startAfter(after)] : []), F.limit(n))); return { rows: s.docs.map((d) => { const x = d.data(); return { id: d.id, name: x.name, email: x.email, text: x.text, at: x.at?.toMillis?.() || 0 }; }), last: s.docs.at(-1) || null, more: s.docs.length === n }; },
     fbDel: (id) => F.deleteDoc(F.doc(db, 'feedback', id)),
+    // 帳號名單：登入時記一筆，只有管理員能列出
+    accReg: async () => { const u = auth.currentUser; if (!u) return; const r = F.doc(db, 'accounts', u.uid), o = { name: (u.displayName || '').slice(0, 80), email: u.email || '', seen: F.serverTimestamp() }; if ((await F.getDoc(r)).exists()) await F.updateDoc(r, o); else await F.setDoc(r, { ...o, at: F.serverTimestamp() }); },
+    accDel: () => F.deleteDoc(F.doc(db, 'accounts', auth.currentUser.uid)),
+    accCount: async () => (await F.getCount(F.collection(db, 'accounts'))).data().count,
+    accList: async (after, n = 50) => { const s = await F.getDocs(F.query(F.collection(db, 'accounts'), F.orderBy('at', 'desc'), ...(after ? [F.startAfter(after)] : []), F.limit(n))); return { rows: s.docs.map((d) => { const x = d.data(); return { id: d.id, name: x.name, email: x.email, at: x.at?.toMillis?.() || 0, seen: x.seen?.toMillis?.() || 0 }; }), last: s.docs.at(-1) || null, more: s.docs.length === n }; },
     driver: (uid) => { const D = (k) => F.doc(db, 'users', uid, 'd', k); return { uid, CH: 700000, get: async (k) => { const s = await F.getDoc(D(k)); return s.exists() ? s.data() : null; }, put: (k, o) => F.setDoc(D(k), o), del: (k) => F.deleteDoc(D(k)) }; },
   };
 }

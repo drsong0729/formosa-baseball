@@ -38,5 +38,33 @@ service cloud.firestore {
         && request.resource.data.text.size() <= 1000
         && request.resource.data.at == request.time;
     }
+
+    // 帳號名單：玩家登入時記錄自己的名稱與信箱；只有管理員能列出全部
+    match /accounts/{uid} {
+      function me() {
+        return request.auth != null
+          && request.auth.uid == uid
+          && request.auth.token.firebase.sign_in_provider == 'google.com';
+      }
+      function admin() {
+        return request.auth != null
+          && request.auth.token.firebase.sign_in_provider == 'google.com'
+          && request.auth.token.email_verified == true
+          && request.auth.token.email == '管理員的Gmail';
+      }
+      function valid() {
+        return request.resource.data.keys().hasOnly(['name', 'email', 'at', 'seen'])
+          && request.resource.data.keys().hasAll(['name', 'email', 'at', 'seen'])
+          && request.resource.data.name is string
+          && request.resource.data.name.size() <= 80
+          && request.resource.data.email == request.auth.token.email
+          && request.resource.data.seen == request.time;
+      }
+      allow get: if me() || admin();
+      allow list: if admin();
+      allow create: if me() && valid() && request.resource.data.at == request.time;
+      allow update: if me() && valid() && request.resource.data.at == resource.data.at;
+      allow delete: if me();
+    }
   }
 }
