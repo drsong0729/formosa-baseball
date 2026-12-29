@@ -19,6 +19,8 @@ const bag = (b, o = 0.6) => { const [x, z] = BASES[b % 4], [nx, nz] = BASES[(b +
 export const HOME_POS = { P: [0, RUBBER + 0.35], C: [0, 1.45], '1B': polar(33.5, 36.5), '2B': polar(43.5, 14), SS: polar(44, -14.5), '3B': polar(34, -35), LF: polar(88, -27), CF: polar(97, 0), RF: polar(88, 27) };
 // 止滑粉各段秒數：撿起、在手上拋、丟回地上
 export const UP = 1.28; // 撲接到站起來的秒數
+// 捕手面罩各段秒數：撥開離手、飛到地上、彎腰撿起、戴回頭上
+export const MSK = { off: 0.3, fly: 0.55, pick: 0.8, wear: 1.0 };
 export const ROS = { pick: 0.78, toss: 1.5, drop: 0.7 };
 // 站在壘包旁伸腳踩得到壘包邊緣的距離（人物中心到壘包中心）
 export const FOOT = 0.8;
@@ -152,8 +154,8 @@ export class MatchCore {
   }
   // 就位：投手踩回投手板、球在他手上、捕手也蹲好了，才開始下一球
   posted(dt) {
-    const p = this.f.P, c = this.f.C, B = this.ball, home = (f) => { f.x = f.hx; f.z = f.hz; f.vx = f.vz = 0; if (f.act !== 'ready') f.act = 'ready'; };
-    if (this.fast || (this.st > 14 && !this.ros)) { home(p); home(c); this.ret = null; this.ros = null; B.mode = 'held'; B.hold = p; B.path = null; return true; }
+    const p = this.f.P, c = this.f.C, B = this.ball, home = (f) => { f.x = f.hx; f.z = f.hz; f.vx = f.vz = 0; f.mk = null; if (f.act !== 'ready') f.act = 'ready'; };
+    if (this.fast || (this.st > (c.mk ? 20 : 14) && !this.ros)) { home(p); home(c); this.ret = null; this.ros = null; B.mode = 'held'; B.hold = p; B.path = null; return true; }
     const ok = hypot(p.hx - p.x, p.hz - p.z) < 0.14 && hypot(c.hx - c.x, c.hz - c.z) < 0.14 && B.mode === 'held' && B.hold === p && c.act !== 'throw' && !(p.act === 'catch' && this.t - p.at < 0.4);
     const pok = hypot(p.hx - p.x, p.hz - p.z) < 0.14 && B.mode === 'held' && B.hold === p && !(p.act === 'catch' && this.t - p.at < 0.4), acted = !pok || this.ros || this.rosQ ? false : this.pitcherAct(dt, p);
     if (!ok || this.ros || (!this.rosQ && !acted) || this.batOut()) { this.stl = 0; return false; } if (this.rosQ) { this.rosQ = false; this.ros = { ph: 'go', t: 0 }; this.lastRos = this.pc; return false; } this.stl = (this.stl || 0) + dt; return this.stl > 0.3;
@@ -170,6 +172,22 @@ export class MatchCore {
     if (this.pqK !== this.pc) { this.pqK = this.pc; const h = ((Number(p.pid) || 7) * 40503) >>> 0, k = this.nerve.sweat(), q = (this.pq = []); if (k > 0.12 && this.pc - (this.wipePc ?? -9) > 1 && this.rr.chance(0.25 + k * 0.6)) { this.wipePc = this.pc; q.push({ k: 'wipe', d: 1.25, v: this.rr.i(0, 2) }); } if (this.rr.chance(0.86)) q.push({ k: 'listen', d: this.rr.f(0.85, 1.25), v: h % 10 < 7 ? 1 : -1 }); }
     const a = this.pq[0]; if (!a) return true; if (a.t == null) { a.t = 0; p.act = a.k; p.at = this.t; p.vx = p.vz = 0; p.av = a.v; this.emit('pact', { k: a.k }); } a.t += dt; if (a.t >= a.d) { this.pq.shift(); if (!this.pq.length) { p.act = 'ready'; p.at = this.t; return true; } } return false;
   }
+  // ── 捕手面罩 ────────────────────────────
+  // 離開本壘去接球、找球：第一時間撥掉面罩，丟在不擋路的地方；處理完再走回來撿起戴上，才蹲回本壘
+  maskOff() {
+    const f = this.f.C, P = this.play, B = this.ball; if (this.fast || !f || f.mk || B.mode !== 'path' || P.dead0 && !P.hunt || f.role !== 'chase' && f.role !== 'lunge') return; let dx = (f.ic?.x ?? B.x) - f.x, dz = (f.ic?.z ?? B.z) - f.z; const d = hypot(dx, dz); if (d < 0.5) return; dx /= d; dz /= d;
+    const s = (dx * -f.z - dz * -f.x) > 0 ? -1 : 1; let x = f.x - dx * 0.5 + dz * s * 1.35, z = f.z - dz * 0.5 - dx * s * 1.35; if (z < 1.1) { z = 1.1 + (1.1 - z) * 0.2; x += (x < f.x ? -1 : 1) * 0.5; } // 不丟在本壘板與打擊區上
+    f.mk = { ph: 'off', t: this.t, x: clamp(x, -3, 3), z: Math.min(z, 3.2), a: this.rr.f(-0.6, 0.6) }; this.emit('mask', { on: false });
+  }
+  maskBack(f, dt) {
+    const m = f.mk, ta = this.t - f.at, B = this.ball; if (f.act === 'dive') return false; if ((f.act === 'throw' && ta < 0.62) || ((f.act === 'catch' || f.act === 'scoop' || f.act === 'receive') && ta < 0.4) || (B.mode === 'throw' && B.rc === f) || (m.ph === 'off' && this.t - m.t < 1)) { f.vx *= 0.85; f.vz *= 0.85; return true; }
+    const s = f.lefty ? -0.24 : 0.24, go = (ph) => { m.ph = ph; m.t = this.t; f.act = 'mask'; f.at = this.t; f.vx = f.vz = 0; };
+    if (m.ph === 'off') { m.ph = 'go'; m.t = this.t; m.r = Math.atan2(m.x - f.x, m.z - f.z); m.sx = m.x - (s * Math.cos(m.r) + 0.5 * Math.sin(m.r)); m.sz = m.z - (-s * Math.sin(m.r) + 0.5 * Math.cos(m.r)); }
+    if (m.ph === 'go') { const d = hypot(m.sx - f.x, m.sz - f.z); if (d > 0.09 && this.t - m.t < 9) this.mvTo(f, m.sx, m.sz, dt, Math.min(4.6, 1.7 + d * 0.42)); else { f.face = m.r; go('pick'); } }
+    else if (m.ph === 'pick') { f.face = m.r; if (this.t - m.t > MSK.pick) go('wear'); }
+    else if (this.t - m.t > MSK.wear) { f.mk = null; f.act = 'ready'; f.at = this.t; this.emit('mask', { on: true }); }
+    return true;
+  }
   // ── 止滑粉 ────────────────────────────
   // 每位投手使用的頻率不同；換局、換打者、得點圈有人時比較常用
   rosinAsk(base) {
@@ -184,7 +202,7 @@ export class MatchCore {
     else if (R.ph === 'drop') { if (!R.to) { const s = p.lefty ? 1 : -1; R.to = [p.x + s * (0.42 + this.rr.f(0, 0.25)), Math.min(p.z - 0.25, RUBBER - 0.85 - this.rr.f(0, 0.4))]; } if (R.t > ROS.drop) { this.bagP = R.to; this.ros = null; p.act = 'ready'; p.at = this.t; } }
   }
   start() { this.setupHalf(); this.setupPA(); this.ball.mode = 'held'; this.ball.hold = this.f.P; this.wait = this.fast ? 0.1 : 1.6; this.set('between'); }
-  idleMove(dt, run = false) { for (const k in this.f) { const f = this.f[k]; if (f.hx == null) continue; const B = this.ball, ta = this.t - f.at; if (f.act === 'follow' || f.act === 'dive' || (f.pos === 'P' && this.ros)) continue; if (f.act === 'throw' && ta > 0.62) f.act = 'ready'; if ((run && B.mode === 'throw' && B.rc === f && f.pos !== 'P') || (f.act === 'throw' && ta < 0.55) || (f.act === 'catch' && ta < 0.35) || (run && this.st < 0.55 && f.act === 'catch')) { f.vx *= 0.85; f.vz *= 0.85; continue; } const d = hypot(f.hx - f.x, f.hz - f.z); if (d > 0.12) this.mvTo(f, f.hx, f.hz, dt, f.pos === 'P' || f.pos === 'C' ? (d > 5 ? 5.4 : Math.min(5.4, 1.75 + d * 0.62)) : run ? 4.2 : Math.min(5, 1.6 + d * 0.5)); else { f.vx = f.vz = 0; if (f.act === 'run') { f.act = 'ready'; } f.face = Math.atan2(-f.x, -f.z); if (f.pos === 'C') f.face = Math.PI; } } }
+  idleMove(dt, run = false) { for (const k in this.f) { const f = this.f[k]; if (f.hx == null || f.mk && this.maskBack(f, dt)) continue; const B = this.ball, ta = this.t - f.at; if (f.act === 'follow' || f.act === 'dive' || (f.pos === 'P' && this.ros)) continue; if (f.act === 'throw' && ta > 0.62) f.act = 'ready'; if ((run && B.mode === 'throw' && B.rc === f && f.pos !== 'P') || (f.act === 'throw' && ta < 0.55) || (f.act === 'catch' && ta < 0.35) || (run && this.st < 0.55 && f.act === 'catch')) { f.vx *= 0.85; f.vz *= 0.85; continue; } const d = hypot(f.hx - f.x, f.hz - f.z); if (d > 0.12) this.mvTo(f, f.hx, f.hz, dt, f.pos === 'P' || f.pos === 'C' ? (d > 5 ? 5.4 : Math.min(5.4, 1.75 + d * 0.62)) : run ? 4.2 : Math.min(5, 1.6 + d * 0.5)); else { f.vx = f.vz = 0; if (f.act === 'run') { f.act = 'ready'; } f.face = Math.atan2(-f.x, -f.z); if (f.pos === 'C') f.face = Math.PI; } } }
 
   // ── 投球前 ───────────────────────────
   stReady(dt) {
@@ -225,7 +243,7 @@ export class MatchCore {
   }
   beginWindup(q) {
     this.bat.off = null; this.pq = [];
-    { const c = this.f.C; c.act = 'ready'; c.vx = c.vz = 0; c.x = c.hx; c.z = c.hz; c.face = Math.PI; } this.ret = null; this.f.P.x = this.f.P.hx; this.f.P.z = this.f.P.hz; this.f.P.vx = this.f.P.vz = 0;
+    { const c = this.f.C; c.mk = null; c.act = 'ready'; c.vx = c.vz = 0; c.x = c.hx; c.z = c.hz; c.face = Math.PI; } this.ret = null; this.f.P.x = this.f.P.hx; this.f.P.z = this.f.P.hz; this.f.P.vx = this.f.P.vz = 0;
     this.ball.mode = 'held'; this.ball.hold = this.f.P; this.ball.path = null; if (this.f.P.act === 'catch') this.f.P.act = 'ready';
     const gs = this.gs, p = this.get(gs.pitcher()); this.meterQ = null; this.meter = null;
     const on = gs.bases.some(Boolean); this.windT = this.fast ? 1.12 : on ? 1.16 : 1.42;
@@ -446,7 +464,8 @@ export class MatchCore {
       const br = this.mkR(this.bat.pid, 0); br.isB = true; br.delay = this.bat.side === 'L' ? 0.3 : 0.38; if (o.r.bunt) br.delay = 0.12; br.goal = 1; this.runners.push(br);
       for (const r of this.runners) if (!r.isB) { r.u = r.stealing ? r.u : r.from + r.lead / BD; r.stealing = false; }
       this.ball.mode = 'path'; this.ball.path = o.path; this.ball.t0 = this.t - this.hitAt < 0.02 ? this.hitAt : this.t; this.ball.hold = null; [this.ball.x, this.ball.y, this.ball.z] = sampleAt(o.path, this.t - this.ball.t0);
-      this.assign(); const E = o.path.ev, ic = this.play.chase?.ic, gs = this.gs; if (o.fair && !o.r.bunt && gs.outs < 2 && gs.bases[0] && gs.bases[1] && o.r.la > 32 && ic?.air && ic.mg > 0.25 && INF.includes(this.play.chase.pos) && hypot(E.land.x, E.land.z) < 48) { this.play.iff = true; this.emit('iff', { pos: this.play.chase.pos }); }
+      this.assign(); if (P.dead0 && !this.fast && o.r.la > 30) { const L = o.path.ev.land, C = this.f.C, d = hypot(L.x, L.z); if (C && L.z > -14 && d < 46) { P.hunt = true; const k = Math.min(1, 15 / d); C.role = 'chase'; C.ic = { x: L.x * k, z: L.z * k, t: L.t, y: 2, air: true, mg: -1 }; C.miss = this.t + L.t + 0.4; } } // 往後飛的高飛界外球：捕手先丟面罩回頭找球，判定界外才走回來
+      const E = o.path.ev, ic = this.play.chase?.ic, gs = this.gs; if (o.fair && !o.r.bunt && gs.outs < 2 && gs.bases[0] && gs.bases[1] && o.r.la > 32 && ic?.air && ic.mg > 0.25 && INF.includes(this.play.chase.pos) && hypot(E.land.x, E.land.z) < 48) { this.play.iff = true; this.emit('iff', { pos: this.play.chase.pos }); }
     } else for (const r of this.runners) { if (!r.stealing) r.u = r.from + (r.lead * 0.5) / BD; r.goal = r.stealing ? r.from + 1 : r.from; }
     if (o.kind !== 'bip') { this.coverAll(null); }
   }
@@ -499,7 +518,7 @@ export class MatchCore {
   iffOut() { const P = this.play, br = this.runners.find((r) => r.isB); if (!P?.iff || !br || br.out) return; P.iffOut = true; this.putOut(br, 'iff', 0, P.chase || this.f.SS); }
   // ── 進行中的守備與跑壘 ─────────────────────
   stPlay(dt) {
-    const P = this.play, B = this.ball, T = this.t - P.t0;
+    const P = this.play, B = this.ball, T = this.t - P.t0; this.maskOff();
     if (!P.hitS && P.kind === 'bip' && P.landed && !P.caught && !P.errBy && !P.dead0 && !P.outs.length) { // 確定是安打的那一刻：球在外野落地，或打者先踩上一壘
       const br = this.runners.find((r) => r.isB), e = P.path?.ev, far = B.mode === 'path' && e?.fair && hypot(B.x, B.z) > 47; if (br && (far || (br.u >= 1 && !(P.thr1 > 1)))) { P.hitS = true; this.emit('safehit', { pid: br.pid, far }); } }
     // 球

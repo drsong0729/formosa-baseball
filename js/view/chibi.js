@@ -83,13 +83,20 @@ function helmetGeo(G, side, bone = 0) { // side：-1 右耳、1 左耳、0 兩�
   for (const s of [-1, 1]) if (side === 0 || side === s) { G.add(sph(0.13, 14, 10), bone, C.cap, T(s * 0.318, 1.325, 0.0, 0.42, 1.05, 1.0)); G.add(sph(0.05, 8, 6), bone, C.black, T(s * 0.366, 1.31, 0.0, 0.3, 1, 1)); }
   G.add(cyl(0.36, 0.375, 0.022, 22, false), bone, C.brim, T(0, 1.437, 0.09, 0.93, 1, 0.98, 5));
 }
-function maskGeo(G, bone = 0) {
-  G.add(sph(0.352, 26, 12, 0, Math.PI * 2, 0, Math.PI * 0.5), bone, C.cap, T(0, 1.41, -0.02, 1.03, 0.93, 1.03)); G.add(sph(0.352, 24, 6, Math.PI * 0.98, Math.PI * 1.04, Math.PI * 0.48, Math.PI * 0.16), bone, C.cap, T(0, 1.41, -0.02, 1.03, 0.93, 1.03));
-  const bar = (x1, y1, z1, x2, y2, z2, r = 0.012) => { const a = new V3(x1, y1, z1), b = new V3(x2, y2, z2), d = b.clone().sub(a); G.add(cyl(r, r, d.length(), 6), bone, C.metal, new M4().compose(a.add(b).multiplyScalar(0.5), new Q().setFromUnitVectors(new V3(0, 1, 0), d.normalize()), new V3(1, 1, 1))); };
+// 捕手頭盔（面罩拿掉後還戴在頭上的部分）
+function shellGeo(G, bone = 0) {
+  G.add(sph(0.352, 26, 12, 0, Math.PI * 2, 0, Math.PI * 0.5), bone, C.cap, T(0, 1.41, -0.02, 1.03, 0.93, 1.03)); G.add(sph(0.352, 24, 6, Math.PI * 0.98, Math.PI * 1.04, Math.PI * 0.48, Math.PI * 0.16), bone, C.cap, T(0, 1.41, -0.02, 1.03, 0.93, 1.03)); G.add(new THREE.TorusGeometry(0.36, 0.012, 6, 30), bone, C.gear2, T(0, 1.415, -0.02, 1.02, 1.02, 1, 90)); G.add(sph(0.035, 8, 6), bone, C.gear2, T(0, 1.737, -0.02, 1, 0.45, 1));
+}
+// 可以拿下來的面罩：鐵柵、額頭與兩頰的護墊、下巴墊、繞到後腦的束帶
+function cageGeo(G, bone = 0, dz = 1) {
+  const bar = (x1, y1, z1, x2, y2, z2, r = 0.012, col = C.metal) => { const a = new V3(x1, y1, z1), b = new V3(x2, y2, z2), d = b.clone().sub(a); G.add(cyl(r, r, d.length(), 6), bone, col, new M4().compose(a.add(b).multiplyScalar(0.5), new Q().setFromUnitVectors(new V3(0, 1, 0), d.normalize()), new V3(1, 1, 1))); };
   const pt = (a, y, r = 0.385) => [Math.sin(rad(a)) * r, y, Math.cos(rad(a)) * r]; const row = (y, w, r) => { for (let i = 0; i < 6; i++) bar(...pt(lerp(-w, w, i / 6), y, r), ...pt(lerp(-w, w, (i + 1) / 6), y, r)); };
   row(1.44, 58, 0.375); row(1.27, 62, 0.395); row(1.17, 52, 0.385); row(1.1, 38, 0.36); for (const a of [-24, 0, 24]) { bar(...pt(a, 1.27, 0.395), ...pt(a * 0.9, 1.1, 0.36)); } for (const a of [-58, 58]) bar(...pt(a, 1.44, 0.375), ...pt(a * 0.7, 1.1, 0.365));
-  G.add(sph(0.06, 8, 6), bone, C.gear2, T(0, 1.075, 0.33, 1.7, 0.6, 0.6)); 
+  G.add(sph(0.06, 8, 6), bone, C.gear2, T(0, 1.075, 0.33, 1.7, 0.6, 0.6));
+  for (let i = -4; i <= 4; i++) G.add(sph(0.036, 7, 5), bone, C.gear2, T(...pt(i * 12, 1.462, 0.372), 1.25, 0.8, 0.8, 0, i * 12)); for (const s of [-1, 1]) for (let i = 0; i < 5; i++) G.add(sph(0.034, 7, 5), bone, C.gear2, T(...pt(s * (61 - i * i * 1.1), 1.42 - i * 0.07, 0.372), 0.85, 1.25, 0.8, 0, s * 58));
+  const st = (y, i) => { const p = pt(58 + (244 * i) / 9, y - (0.02 + (1 - dz) * 0.1) * Math.sin((i / 9) * 3.14), 0.378); if (dz < 1) { p[2] = 0.2 + (p[2] - 0.2) * dz; p[0] *= 0.9; } return p; }; for (const y of [1.44, 1.3]) for (let i = 0; i < 9; i++) bar(...st(y, i), ...st(y, i + 1), 0.011, C.black); // 束帶；拿下來時鬆垮地縮回去
 }
+const maskGeo = (G) => { shellGeo(G); cageGeo(G); };
 function bodyGeo(kind, L) {
   const G = new Geo(), fem = kind === 'cheer', w = 1;
   if (!fem) {
@@ -132,7 +139,7 @@ let gloveM = null, outM = null; export function outlineMat() {
   outM.onBeforeCompile = (s) => { s.vertexShader = s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n#ifndef USE_SKINNING\n transformed += normalize(normal) * 0.0135;\n#endif').replace('#include <skinning_vertex>', '#include <skinning_vertex>\n#ifdef USE_SKINNING\n transformed += normalize(objectNormal) * 0.0135;\n#endif'); }; return outM;
 }
 export const bodyG = (kind, L, det = 1) => cached(`b_${kind}_${L.hair}_${L.socks}_${det}`, () => { const o = DET; DET = det; const g = bodyGeo(kind, L).build(); DET = o; return g; });
-const partG = (n) => cached('p_' + n, () => { const G = new Geo(); if (n === 'cap') capGeo(G); if (n === 'helmL') helmetGeo(G, 1); if (n === 'helmR') helmetGeo(G, -1); if (n === 'mask') maskGeo(G); if (n.startsWith('ht')) hairGeo(G, +n.slice(2), 0, true); const g = G.build(false); g.translate(0, -1.05, 0); g.computeBoundingSphere(); return g; });
+export const partG = (n) => cached('p_' + n, () => { const G = new Geo(); if (n === 'cap') capGeo(G); if (n === 'helmL') helmetGeo(G, 1); if (n === 'helmR') helmetGeo(G, -1); if (n === 'mask') maskGeo(G); if (n === 'shell') shellGeo(G); if (n === 'cage') cageGeo(G, 0, 0.32); if (n.startsWith('ht')) hairGeo(G, +n.slice(2), 0, true); const g = G.build(false); g.translate(0, -1.05, 0); g.computeBoundingSphere(); return g; });
 export function batGeo() { return cached('bat', () => { const p = [[0, 0.001], [0, 0.03], [0.02, 0.031], [0.035, 0.017], [0.25, 0.0175], [0.45, 0.027], [0.62, 0.0375], [0.84, 0.0385], [0.875, 0.032], [0.885, 0.001]]; const g = new THREE.LatheGeometry(p.map(([y, r]) => new THREE.Vector2(r * 1.15, y)), 14); const c = []; for (let i = 0; i < g.attributes.position.count; i++) { const y = g.attributes.position.getY(i); const k = y < 0.3 ? [0.1, 0.1, 0.12] : [1, 1, 1]; c.push(...k); } g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); g.setAttribute('aFace', new THREE.Float32BufferAttribute(new Float32Array(g.attributes.position.count), 1)); return g; }); }
 export const GLOVE_C = ['#8A4B22', '#1E1C22', '#C98A3C', '#B23A2A', '#274C9A', '#5B3418'], BAT_C = ['#D9AE6E', '#2A1D18', '#B87A3A', '#1C2A44', '#9C2E26'];
 
