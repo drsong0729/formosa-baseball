@@ -120,7 +120,7 @@ export class Match3D {
   }
   // 觀眾的反應：bt 進攻方、ft 守備方球迷（0 主 1 客）。心情 1 驚訝期待 2 開心 3 瘋狂 4 失望 5 哀傷；最後兩個參數是反應人數比例與優先序
   // 兩好球應援：守備方的應援團跟著動，球迷接話時一起喊
-  chant2(k, ft, sec) { this.dcV = { ft, t: sec + 0.4 }; if (k === 'miss' || k === 'kout' || k === 'dp') this.crowd.mood(ft, 2, sec, k === 'miss' ? 0.55 : 0.7, 0); }
+  chant2(k, ft, sec) { this.dcV = { ft, t: sec + 0.4 }; if (/^(miss|kout|dp|kohim|kolong)/.test(k)) this.crowd.mood(ft, 2, sec, k === 'miss' || k[2] === 'h' ? 0.55 : 0.7, 0); }
   fans(t, d, bt, ft) {
     const w = this.crowd, gs = this.core.gs, late = gs.inn >= gs.innings - 1 ? 0.15 : 0, on = gs.bases[1] || gs.bases[2] ? 0.15 : 0, M = (s, k, sec, r = 1, p = 1) => w.mood(s, k, sec, Math.min(1, r + late + on), p);
     if (t === 'strike') { if (d.k && !d.drop) { M(ft, 2, 3, 0.9); M(bt, 4, 3.4, 0.8); } else if (d.drop) { M(bt, 1, 2, 0.6); M(ft, 1, 2, 0.6); } else { M(ft, 2, 1.5, gs.s === 2 ? 0.5 : 0.3, 0); M(bt, 4, 1.3, gs.s === 2 ? 0.35 : 0.18, 0); } }
