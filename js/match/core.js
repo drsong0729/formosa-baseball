@@ -284,7 +284,7 @@ export class MatchCore {
     if (this.forced1) { const q = this.forced1; this.forced1 = null; e.x = q.e.x; e.y = q.e.y; e.v = q.e.v; this.plan = { kind: 'n', te: 0, dx: 0, dy: 0, tS: e.tc - SW.n, force: q.r }; }
     else if (!this.userBat()) this.aiSwing(e); else if (this.bunt) this.bat.act = 'bunt';
     this.bat.fx = null; if (this.bunt) this.bat.by = this.userBat() ? null : e.y;
-    const K = this.chalk; this.puffK = K && K.pid === this.f.P.pid ? [1, 0.68, 0.45, 0.27, 0.13][K.n++] || 0 : 0; // 手上的止滑粉逐球變少
+    const K = this.chalk; this.puffK = K && K.pid === this.f.P.pid ? [0.45, 0.32, 0.2, 0.1][K.n++] || 0 : 0; // 手上的止滑粉逐球變少
     this.set('flight'); this.emit('release', { ...e });
   }
   // ── 打擊 ───────────────────────────
