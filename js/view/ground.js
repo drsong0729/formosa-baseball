@@ -24,40 +24,50 @@ float h21(vec2 p){p=fract(p*vec2(123.34,345.45));p+=dot(p,p+34.345);return fract
 float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x),f.y);}
 float aas(float d,float w){return clamp(.5-d/max(w,1e-4),0.,1.);}
 float seg(vec2 p,vec2 a,vec2 b){vec2 v=b-a,q=p-a;return length(q-v*clamp(dot(q,v)/dot(v,v),0.,1.));}
-float bx(vec2 p,vec2 c,vec2 h){vec2 q=abs(p-c)-h;return max(q.x,q.y);}
+// 一個像素在地面上蓋到的範圍，要依「線的垂直方向」來算；低視角時前後與左右差很多，混在一起算，線就會忽粗忽細
+vec2 gX,gY; float dM,dW;
+float wn(vec2 n){return (abs(dot(n,gX))+abs(dot(n,gY)))*1.3+.0015;}
+float ln(float d,float w){float h=.055+w*.34;return clamp((min(d+w*.5,h)-max(d-w*.5,-h))/w,0.,1.);}
+float ed(float d,float w){return clamp(.5-d/w,0.,1.);}
+float boxL(vec2 q,float wx,float wy){return max(ln(abs(q.x),wx)*ed(q.y-.055,wy),ln(abs(q.y),wy)*ed(q.x-.055,wx));}
+float capL(vec2 p,vec2 a,vec2 b,float r){vec2 v=b-a,q=p-a;q-=v*clamp(dot(q,v)/dot(v,v),0.,1.);float l=length(q);return ln(abs(l-r),wn(l>.001?q/l:vec2(0.,1.)));}
 // 場外：街道、空地與周邊地圖
 vec3 outC(vec2 p,float w,float n){
  vec3 oc=uOut*(.92+n*.16); if(uIn>.5) return oc; vec2 suv=(p-vec2(0.,-50.))/960.+.5; vec2 eq=abs(suv-.5)*2.; float ek=(1.-smoothstep(.90,.99,max(eq.x,eq.y)))*uHas; vec3 twn=vec3(0.),lm=vec3(0.);
  if(ek<1.){ vec2 q=(p+vec2(12.,52.))/72.; vec2 id=floor(q),f=(fract(q)-.5)*72.; float rk=max(abs(f.x),abs(f.y)); float hh=h21(id+7.); vec3 bc=uTown>.5?mix(vec3(.24,.32,.17),vec3(.27,.26,.24),step(.3,hh))*(.85+hh*.25):mix(vec3(.20,.31,.12),vec3(.34,.40,.18),hh)*(.85+vn(p*.4)*.2); float rd=smoothstep(31.,31.6,rk); vec3 road=vec3(.10,.105,.115); twn=mix(bc,mix(vec3(.45,.45,.43),road,smoothstep(32.4,32.8,rk)),rd*(uTown>.5?1.:.6)); }
  if(ek>0.){ vec2 gx=dFdx(p)/960.,gy=dFdy(p)/960.; vec3 sc=textureGrad(uSite,suv,gx,gy).rgb; if(w<.66) sc*=.94+.12*vn(p*1.6)*(1.-w*1.5); else sc*=.94; twn=mix(twn,sc,ek); if(uNt>0.) lm=textureGrad(uGlow,suv,gx,gy).rgb*ek; }
  return mix(twn,twn*vec3(.17,.21,.33)+lm*(.10+twn*1.5),uNt); }
-// 場內：草皮、紅土、警戒區、白線。只算這個點用得到的部分
-vec3 inC(vec2 p,float w,float bd,float n){
- const float D=${D.toFixed(4)}; float R=${RUBBER.toFixed(3)};
- float st; float r=length(p);
- if(uMow<.5) st=sin(p.x*.58); else if(uMow<1.5) st=sin(p.x*.5)*sin(p.y*.5)*1.6; else if(uMow<2.5) st=sin(r*.55); else if(uMow<3.5) st=sin((p.x+p.y)*.42)*sin((p.x-p.y)*.42)*1.6; else if(uMow<4.5) st=0.; else st=sin((p.x*.42+p.y*.907)*(uMow<5.5?.62:.4));
- vec3 g=mix(uGb,uGa,smoothstep(-.25,.25,st)*.8+.1)*(.9+n*.2);
- if(uWorn>0.){ float wn=smoothstep(.36,.78,vn(p*.09+3.)*.6+vn(p*.35)*.4)*uWorn; g=mix(g,vec3(.52,.44,.24)*(.8+n*.3),wn*.72); } if(w<.0714) g*=1.+(vn(p*26.)*(1.-w*14.)-.5)*.16; else g*=.92;
- float dr=length(p-vec2(0.,R)); float dm; // 紅土遮罩
+float dirtM(vec2 p){
+ const float D=${D.toFixed(4)}; float R=${RUBBER.toFixed(3)}; float r=length(p);
+ float dr=length(p-vec2(0.,R)); float dm;
  float hp=r-3.96, md=dr-2.75; float b1=length(p-vec2(D,-D))-3.6,b2=length(p-vec2(0.,-2.*D))-3.6,b3=length(p-vec2(-D,-D))-3.6;
  float foul=p.y+abs(p.x)-1.35; // 邊線外側
  if(uPits>.5) dm=min(min(hp,md),min(b1,min(b2,b3)));
  else { float dia=(abs(p.x)+abs(p.y+D))*.70711-(D*.70711-.95); float inner=max(dia,-min(b1+.1,min(b2+.1,min(b3+.1,hp+.05)))); float arc=max(dr-28.96,foul*.70711); dm=max(arc,-inner); if(uSkin>.5) dm=arc; dm=min(dm,min(seg(p,vec2(0.),vec2(D,-D)),seg(p,vec2(0.),vec2(-D,-D)))-1.0); dm=min(min(dm,hp),md); }
- float e=w+.05; vec3 c=g*(1.-.2*uWet);
- if(dm<e){ vec3 di=uDi*(.86+vn(p*.6)*.14+vn(p*5.)*.1+(h21(floor(p*34.))-.5)*.09*clamp(1.-w*20.,0.,1.)); if(uWet>0.){ float pd=smoothstep(.50,.66,vn(p*.27)*.62+vn(p*1.05)*.38)*uWet*uWet; di=mix(di*(1.-.46*uWet),uSky*.5+di*.12,pd*.62); } c=mix(c,di,aas(dm,e)); }
+ return dm; }
+// 場內：草皮、紅土、警戒區、白線。只算這個點用得到的部分
+vec3 inC(vec2 p,float w,float bd,float n){
+ const float D=${D.toFixed(4)};
+ float st; float r=length(p);
+ if(uMow<.5) st=sin(p.x*.58); else if(uMow<1.5) st=sin(p.x*.5)*sin(p.y*.5)*1.6; else if(uMow<2.5) st=sin(r*.55); else if(uMow<3.5) st=sin((p.x+p.y)*.42)*sin((p.x-p.y)*.42)*1.6; else if(uMow<4.5) st=0.; else st=sin((p.x*.42+p.y*.907)*(uMow<5.5?.62:.4));
+ vec3 g=mix(uGb,uGa,smoothstep(-.25-w*.4,.25+w*.4,st)*.8+.1)*(.9+n*.2);
+ if(uWorn>0.){ float wn=smoothstep(.36,.78,vn(p*.09+3.)*.6+vn(p*.35)*.4)*uWorn; g=mix(g,vec3(.52,.44,.24)*(.8+n*.3),wn*.72); } if(w<.0714) g*=1.+(vn(p*26.)*(1.-w*14.)-.5)*.16; else g*=.92;
+ float dm=dM;
+ float e=max(dW*1.4,.004)+.05; vec3 c=g*(1.-.2*uWet);
+ if(dm<e){ vec3 di=uDi*(.86+vn(p*.6)*.14+mix(vn(p*5.),.5,smoothstep(.05,.3,w))*.1+(h21(floor(p*34.))-.5)*.09*clamp(1.-w*20.,0.,1.)); if(uWet>0.){ float pd=smoothstep(.50,.66,vn(p*.27)*.62+vn(p*1.05)*.38)*uWet*uWet; di=mix(di*(1.-.46*uWet),uSky*.5+di*.12,pd*.62); } c=mix(c,di,aas(dm,e)); }
  c=mix(c,c*.86,aas(abs(dm)-.05,e)*.5); c=mix(c,uTr*(.88+n*.2),aas(bd-4.4,w+.12));
- float lw=.055+w*.12; float L=0.; // 白線
- float fl=min(abs(p.x+p.y),abs(p.x-p.y))*.70711; if(p.y<0.&&r>1.7) L=aas(fl-lw,w);
- float ax=abs(p.x); if(r<4.+w){ L=max(L,aas(abs(bx(vec2(ax-.98,p.y+.05),vec2(0.),vec2(.61,.92)))-lw,w)*.95); L=max(L,aas(abs(bx(p,vec2(0.,1.75),vec2(.55,.95)))-lw,w)*step(1.,p.y)); } // 打擊區、捕手區（左右對稱，算一次）
- if(ax>D*.4&&p.y<8.){ L=max(L,aas(abs(seg(vec2(ax,p.y),vec2(D+4.6,-D+1.2),vec2(D+7.8,-D-2.))-1.6)-lw,w)*.7); L=max(L,aas(seg(p,vec2(D*.5+.65,-D*.5+.65),vec2(D+.65,-D+.65))-lw,w)); }
+ float L=0.; // 白線
+ float a1=abs(p.x+p.y),a2=abs(p.x-p.y); if(p.y<0.&&r>1.7) L=ln(min(a1,a2)*.70711,wn(a1<a2?vec2(.70711):vec2(.70711,-.70711)));
+ float ax=abs(p.x); if(r<4.+w){ float wx=wn(vec2(1.,0.)),wy=wn(vec2(0.,1.)); L=max(L,boxL(abs(vec2(ax-.98,p.y+.05))-vec2(.61,.92),wx,wy)*.95); L=max(L,boxL(abs(p-vec2(0.,1.75))-vec2(.55,.95),wx,wy)*step(1.,p.y)); } // 打擊區、捕手區（左右對稱，算一次）
+ if(ax>D*.4&&p.y<8.){ float sx=sign(p.x); L=max(L,capL(p,vec2(sx*(D+4.6),-D+1.2),vec2(sx*(D+7.8),-D-2.),1.6)*.7); L=max(L,capL(p,vec2(D*.5+.65,-D*.5+.65),vec2(D+.65,-D+.65),0.)); }
  return mix(c,vec3(.93),L*(uPits>.5?1.:.93)); }
 vec3 fieldC(vec2 p){
  float w=max(length(fwidth(p)),.004), bd=(texture2D(uD,(p-vec2(0.,-50.))/${(R * 2).toFixed(1)}+.5).r*255.-128.)/10.;
- float n=vn(p*.22)*.5+vn(p*1.7)*.3; if(w<.25) n+=vn(p*9.)*.2*(1.-w*4.);
+ gX=dFdx(p); gY=dFdy(p); dM=dirtM(p); dW=fwidth(dM); float n=mix(vn(p*.22),.5,smoothstep(1.5,5.,w))*.5+mix(vn(p*1.7),.5,smoothstep(.2,.9,w))*.3; if(w<.25) n+=vn(p*9.)*.2*(1.-w*4.);
  float k=aas(-bd,w); if(k<=0.) return outC(p,w,n); vec3 c=inC(p,w,bd,n); return k>=1.?c:mix(outC(p,w,n),c,k); }
 ` + s.fragmentShader.replace('#include <map_fragment>', 'diffuseColor.rgb = fieldC(vWp.xz);');
   };
-  mat.customProgramCacheKey = () => 'ground9';
+  mat.customProgramCacheKey = () => 'ground10';
   const g = new THREE.PlaneGeometry(2600, 2600); g.rotateX(-Math.PI / 2); g.translate(0, 0, -50); const m = new THREE.Mesh(g, mat); m.receiveShadow = true; m.matrixAutoUpdate = false;
   // 投手丘、本壘板與壘包
   const G = new THREE.Group(); G.add(m); const white = new THREE.MeshLambertMaterial({ color: '#ffffff' });

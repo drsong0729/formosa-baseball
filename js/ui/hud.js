@@ -14,6 +14,8 @@ const I = { pause: '<svg viewBox="0 0 24 24"><path d="M6 4h4.4v16H6zM13.6 4H18v1
 
 const EYE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5C6.6 5 2.6 9.3 1.2 12c1.4 2.7 5.4 7 10.8 7s9.4-4.3 10.8-7C21.4 9.3 17.4 5 12 5zm0 11.6A4.6 4.6 0 1 1 12 7.4a4.6 4.6 0 0 1 0 9.2zm0-2.3a2.3 2.3 0 1 0 0-4.6 2.3 2.3 0 0 0 0 4.6z"/></svg>';
 export const VIEWS = [['def', '預設'], ['fp', '第一人稱']];
+// 讓同一個動畫從頭再播一次。中間一定要讀一次版面尺寸，瀏覽器才會當成新的動畫；少了它，提示字只會出現第一次
+const again = (e, k) => { e.classList.remove(k); e.getBoundingClientRect(); e.classList.add(k); };
 export class Hud {
   constructor(root, { core, view, get, on = () => {}, me = null, portrait = null }) {
     this.root = root; this.core = core; this.view = view; this.get = get; this.on = on; this.me = me; this.por = portrait; this.mode = ''; this.dev = 'desk'; this.tm = [];
@@ -34,7 +36,7 @@ export class Hud {
     const gs = this.core.gs, e = this.e; e.bt.forEach((r, s) => { r.classList.toggle('on', gs.bat === s); const m = r.querySelector('em'); if (m.textContent !== String(gs.score[s])) m.textContent = gs.score[s]; }); const p = this.get(gs.pitcher()), np = gs.pitches(); e.pn.textContent = `投 ${p.name}`; e.np.querySelector('b').textContent = np; e.np.classList.toggle('tired', np > 30 + p.r.sta * 0.95);
     const k = gs.inn * 2 + gs.half; if (this.ik !== k) { this.ik = k; e.inn.innerHTML = `${TRI(!gs.half)}<span class="num">${gs.inn}</span>局${gs.half ? '下' : '上'}`; } e.dia.forEach((r) => r.classList.toggle('on', !!gs.bases[+r.dataset.b])); const o = Math.min(2, outs ?? gs.outs); e.lb.forEach((u, i) => u.classList.toggle('on', i < gs.b)); e.ls.forEach((u, i) => u.classList.toggle('on', i < gs.s)); e.lo.forEach((u, i) => u.classList.toggle('on', i < o));
   }
-  pitch(v, t, rpm = this.core.pitch?.rpm) { const s = this.e.kz, P = PITCHES[t]; s.classList.remove('in');  s.classList.add('in'); s.classList.toggle('hot', v >= 150); s.querySelector('.v b').textContent = v; s.querySelector('.r b').textContent = rpm ? rpm.toLocaleString('en-US') : '－'; s.querySelector('.t').textContent = P.n; s.style.setProperty('--p', P.col); }
+  pitch(v, t, rpm = this.core.pitch?.rpm) { const s = this.e.kz, P = PITCHES[t]; again(s, 'in'); s.classList.toggle('hot', v >= 150); s.querySelector('.v b').textContent = v; s.querySelector('.r b').textContent = rpm ? rpm.toLocaleString('en-US') : '－'; s.querySelector('.t').textContent = P.n; s.style.setProperty('--p', P.col); }
   // 好球帶落點圖：深色半透明底、九宮格與本壘板；最新一球用亮色，先前的淡下來。投手視角時左右對調，和場上看到的一致
   zone() {
     const c = this.e.zone, g = c.getContext('2d'), R = this.core.recent, W = c.width, H = c.height; g.clearRect(0, 0, W, H); const sc = 232, X = (x) => W / 2 + x * sc, /* 固定是主審往場內看的方向，和投手視角左右相反 */ Y = (y) => 124 - (y - (ZONE.y0 + ZONE.y1) / 2) * sc, x0 = X(-ZONE.hw), x1 = X(ZONE.hw), l = Math.min(x0, x1), w = Math.abs(x1 - x0), y0 = Y(ZONE.y1), h = Y(ZONE.y0) - y0;
@@ -44,7 +46,7 @@ export class Hud {
   // 揮棒時機：俯視本壘板，看棒子掃到哪裡、球在哪裡
   timing(d) {
     const e = this.e.swt, [n, c] = timeName(d.te), ms = Math.abs(Math.round(d.ms)), v = Math.abs(d.dy || 0) < 0.05 ? '' : d.dy > 0 ? '球在棒子上方' : '球在棒子下方'; drawTiming(e.querySelector('canvas').getContext('2d'), d); e.querySelector('b').textContent = n; e.style.setProperty('--t', c);
-    e.querySelector('small').textContent = [ms < 4 ? '' : `${d.ms < 0 ? '早' : '晚'} ${ms > 400 ? '太多' : `${ms} 毫秒`}`, d.res === 'fair' ? '' : v].filter(Boolean).join('　') || '時機完美'; e.hidden = false; e.classList.remove('in');  e.classList.add('in'); clearTimeout(this.swk); this.swk = setTimeout(() => { e.hidden = true; }, 2300);
+    e.querySelector('small').textContent = [ms < 4 ? '' : `${d.ms < 0 ? '早' : '晚'} ${ms > 400 ? '太多' : `${ms} 毫秒`}`, d.res === 'fair' ? '' : v].filter(Boolean).join('　') || '時機完美'; e.hidden = false; again(e, 'in'); clearTimeout(this.swk); this.swk = setTimeout(() => { e.hidden = true; }, 2300);
   }
   newPA() { this.core.recent.length = 0; this.zone(); }
   // 天氣列：時間、天氣、風向（箭頭以目前鏡頭方向為準，朝上就是往畫面深處吹）與風速
@@ -53,12 +55,12 @@ export class Hud {
     const y = this.view.camYaw(), sy = Math.sin(y), cy = Math.cos(y), a = Math.atan2(-cy * v[0] + sy * v[1], sy * v[0] + cy * v[1]), s = q('.wa svg'); s.style.visibility = W.s < 0.6 ? 'hidden' : ''; s.style.transform = `rotate(${a}rad)`; q('.wa b').textContent = W.s.toFixed(1); q('.wa small').textContent = `公尺/秒　${W.t}`; e.title = W.l;
   }
   rainTick(used) { const e = this.e.cap.querySelector('.rc'); if (!e) return; const c = this.core, t = c.wmin(); e.textContent = `${c.wx.clock(t)}　已等待 ${Math.round(used)} 分鐘　${c.wx.level(t) || '雨停了'}`; }
-  call(t, cls = '', d = 1.1, sub = '') { const c = this.e.call; this.root.querySelector('.hint')?.remove(); c.className = 'call ' + cls; c.style.setProperty('--d', d + 's'); c.innerHTML = esc(t) + (sub ? `<small>${esc(sub)}</small>` : '');  c.classList.add('show'); }
+  call(t, cls = '', d = 1.1, sub = '') { const c = this.e.call; this.root.querySelector('.hint')?.remove(); c.className = 'call ' + cls; c.style.setProperty('--d', d + 's'); c.innerHTML = esc(t) + (sub ? `<small>${esc(sub)}</small>` : ''); again(c, 'show'); }
   tick(t, team = -1, sec = 2.2) { const e = this.e.tick; e.textContent = t; e.style.setProperty('--c', team >= 0 ? lead(team) : '#D8232A'); e.classList.add('show'); clearTimeout(this.tk); this.tk = setTimeout(() => e.classList.remove('show'), sec * 1000); }
   lower(html, sec = 3) { const e = this.e.lt; e.innerHTML = html; e.classList.add('show'); clearTimeout(this.lk); this.lk = setTimeout(() => e.classList.remove('show'), sec * 1000); }
   // 重播標示與轉場
-  rpl(name, sp = 1) { const e = this.e.rpl; e.hidden = !name; this.root.classList.toggle('rep', !!name); if (name) { e.lastChild.textContent = `${name}${sp < 0.5 && !(this.view.port && name.length > 14) ? '　慢動作' : ''}`; e.classList.remove('in');  e.classList.add('in'); } }
-  wipe(team) { const e = this.e.wipe, T = TEAMS[team] || TEAMS[0]; e.style.setProperty('--a', T.c1); e.style.setProperty('--b', T.c2); e.classList.remove('go');  e.classList.add('go'); }
+  rpl(name, sp = 1) { const e = this.e.rpl; e.hidden = !name; this.root.classList.toggle('rep', !!name); if (name) { e.lastChild.textContent = `${name}${sp < 0.5 && !(this.view.port && name.length > 14) ? '　慢動作' : ''}`; again(e, 'in'); } }
+  wipe(team) { const e = this.e.wipe, T = TEAMS[team] || TEAMS[0]; e.style.setProperty('--a', T.c1); e.style.setProperty('--b', T.c2); again(e, 'go'); }
   hideLower() { clearTimeout(this.lk); this.e.lt.classList.remove('show'); }
   img(p) { return `<canvas class="por" width="160" height="160" data-por="${p.id}" style="--c:${lead(this.core.gs.sides[0].order.some((o) => o.pid === p.id) || this.core.gs.used[0].includes(p.id) ? this.T[0] : this.T[1])}"></canvas>`; }
   // 字卡的身分欄：姓名背號一行，棒次、守位、慣用手一行
@@ -110,7 +112,7 @@ export class Hud {
   radar() {
     const C = this.core, g = this.e.map.getContext('2d'), F = C.F, y = this.view.yaw ?? Math.PI, s = 1.82, sy = Math.sin(y), cy = Math.cos(y); g.clearRect(0, 0, 252, 252); const P = (x, z) => { const rx = x, rz = z + 60; return [126 + (-cy * rx + sy * rz) * s, 126 - (sy * rx + cy * rz) * s]; };
     g.beginPath(); g.moveTo(...P(0, 0)); for (let a = -45; a <= 45; a += 9) { const r = F.fence(a), q = (a * Math.PI) / 180; g.lineTo(...P(r * Math.sin(q), -r * Math.cos(q))); } g.closePath(); g.fillStyle = '#2F8A4E'; g.fill(); g.beginPath(); BASES.slice(0, 4).forEach((b, i) => (i ? g.lineTo(...P(...b)) : g.moveTo(...P(...b)))); g.closePath(); g.fillStyle = '#B9693F'; g.fill(); g.strokeStyle = 'rgba(255,255,255,.7)'; g.lineWidth = 2; g.stroke(); for (const b of BASES.slice(0, 4)) { const [x, z] = P(...b); g.fillStyle = '#fff'; g.fillRect(x - 5, z - 5, 10, 10); }
-    const dot = (x, z, r, c, o) => { const [a, b] = P(x, z); g.beginPath(); g.arc(a, b, r, 0, 7); g.fillStyle = c; g.fill(); if (o) { g.lineWidth = 2.5; g.strokeStyle = o; g.stroke(); } }; const tf = this.T[C.gs.fld], tb = this.T[C.gs.bat]; for (const k in C.f) { const f = C.f[k], u = C.isUserF(f); dot(f.x, f.z, u ? 9 : 6.5, u ? '#38E07B' : TEAMS[tf].c1, '#fff'); } for (const r of C.runners) if (!r.out && !r.done) { const b = r.u, i = clamp(Math.floor(b), 0, 3), t = b - i, A = BASES[i], B = BASES[i + 1]; dot(A[0] + (B[0] - A[0]) * t, A[1] + (B[1] - A[1]) * t, 7, '#FFC72C', '#0E1B2C'); } const b = C.ball; if (b.mode !== 'none') dot(b.x, b.z, 5 + Math.min(6, b.y * 0.25), '#fff', '#D8232A');
+    const dot = (x, z, r, c, o) => { const [a, b] = P(x, z); g.beginPath(); g.arc(a, b, r, 0, 7); g.fillStyle = c; g.fill(); if (o) { g.lineWidth = 2.5; g.strokeStyle = o; g.stroke(); } }; const tf = this.T[C.gs.fld], tb = this.T[C.gs.bat]; for (const k in C.f) { const f = C.f[k], u = C.isUserF(f); dot(f.x, f.z, u ? 9 : 6.5, u ? '#38E07B' : TEAMS[tf].c1, '#fff'); } for (const r of C.runners) if (!r.out && !r.done) { const b = r.u, i = clamp(Math.floor(b), 0, 3), t = b - i, A = BASES[i], B = BASES[i + 1]; dot(A[0] + (B[0] - A[0]) * t, A[1] + (B[1] - A[1]) * t, 7, '#FFC72C', '#0E1B2C'); } const b = C.ball, E = this.view.fpOn && C.play?.kind === 'bip' && !C.play.landed && b.mode === 'path' && C.play.path?.ev.apex > 3.5 && C.play.path.ev.land; if (E) { const [x, z] = P(E.x, E.z); g.beginPath(); g.arc(x, z, 12, 0, 7); g.lineWidth = 4; g.strokeStyle = '#FFD21F'; g.stroke(); } /* 第一人稱抬頭看球時看不到地上的落點圈，改標在小地圖 */ if (b.mode !== 'none') dot(b.x, b.z, 5 + Math.min(6, b.y * 0.25), '#fff', '#D8232A');
   }
   // ── 開場與賽後字幕 ──────────────────────────
   cap(x, info) {

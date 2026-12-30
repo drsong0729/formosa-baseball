@@ -232,7 +232,7 @@ export class Chibi {
   face(i) { const u = this.mat.userData.uFace || (this.mat.userData.uFace = { value: 0 }); u.value = i; this.fx = i; }
   // 依目前 pose 陣列設定骨架。P 欄位見 anim.js
   apply(P0, { bat = false, mirror = 1, air = false } = {}) {
-    const gz = this.gz, lx = gz ? clamp(-gz.p, -1, 0.9) - rad(P0[9] + P0[6]) * 0.8 : this.lx, ly = gz ? clamp(side(gz, gz.y - this.group.rotation.y - rad(P0[1] + P0[7]) * mirror), -2, 2) - rad(P0[10]) * mirror : this.ly; const P = limitPose(P0, lx, ly, mirror, air), B = this.bones, r = rad, m = mirror; const L = m === 1 ? 1 : -1; const rx = r(P[0]), ry = r(P[1]) * m, rz = r(P[2]) * m;
+    const gz = this.gz, lx = gz ? clamp(-gz.p, -1, 0.9) - rad(P0[9] + P0[6]) * 0.8 : this.lx, ly = gz ? clamp(side(gz, gz.y - this.group.rotation.y - rad(P0[1] + P0[7]) * mirror), -2, 2) - rad(P0[10]) * mirror : this.ly; if (gz) { this.lx = lx; this.ly = ly; } /* 重播要用 */ const P = limitPose(P0, lx, ly, mirror, air), B = this.bones, r = rad, m = mirror; const L = m === 1 ? 1 : -1; const rx = r(P[0]), ry = r(P[1]) * m, rz = r(P[2]) * m;
     const tL = m === 1 ? 18 : 23, tR = m === 1 ? 23 : 18; const legH = (i) => { const a = rx + r(P[i]), z = r(P[i + 2]); return HIP + THI * Math.cos(a) * Math.cos(z) + SHI * Math.cos(a + r(P[i + 3])) * Math.cos(z * 0.6) + ANK; };
     const gy = air ? 0.58 : Math.max(legH(18), legH(23)); B[0].position.set(P[3] * m, gy + P[4], P[5]); B[0].rotation.set(rx, ry, rz, 'YXZ');
     B[1].rotation.set(r(P[6]), r(P[7]) * m, r(P[8]) * m, 'YXZ'); B[2].rotation.set(r(P[9]) + lx, r(P[10]) * m + ly, r(P[11]) * m, 'YXZ'); if (gz) this.gazeTo(gz);
