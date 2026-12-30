@@ -9,6 +9,8 @@ import { Crowd } from './crowd.js';
 import { Squad } from './squad.js';
 import { Bench } from './bench.js';
 import { Director } from './tv.js';
+import { seatCam, seatName } from './seats.js';
+import { P as PW } from '../ui/power.js';
 import { Cast, CS, angLerp, hitOf, solveSwing } from './actors.js';
 import { zoneOf, zoneCol, cellAt } from '../league/zone.js';
 import { shared } from './chibi.js';
@@ -27,10 +29,10 @@ export const QUAL = { 0: { px: 1, crowd: 1100, low: 900, walk: 22, tex: 0.36, ou
 
 // 棒球真實半徑約 3.68 公分；太遠時只保證畫面上看得到的最小尺寸
 const BALL = 0.0368, BALL_PX = 2.2;
-const LODPX = [[300, 80], [260, 64], [230, 56]], FRU = new THREE.Frustum(), PMX = new THREE.Matrix4(), SPH = new THREE.Sphere();
+const FP = new THREE.Vector3(), LODPX = [[300, 80], [260, 64], [230, 56]], FRU = new THREE.Frustum(), PMX = new THREE.Matrix4(), SPH = new THREE.Sphere();
 let RDR = null;
 export function renderer(canvas, q) {
-  if (RDR && RDR.domElement === canvas) return RDR; RDR = new THREE.WebGLRenderer({ canvas, antialias: q > 0, powerPreference: 'high-performance' }); RDR.outputColorSpace = THREE.SRGBColorSpace; RDR.shadowMap.enabled = true; RDR.shadowMap.type = THREE.PCFSoftShadowMap; return RDR;
+  if (RDR && RDR.domElement === canvas) return RDR; RDR = new THREE.WebGLRenderer({ canvas, antialias: q > 0, powerPreference: q > 1 && PW.chg !== false ? 'high-performance' : 'default' }); RDR.outputColorSpace = THREE.SRGBColorSpace; RDR.shadowMap.enabled = true; RDR.shadowMap.type = THREE.PCFSoftShadowMap; return RDR;
 }
 
 export class Match3D {
@@ -42,7 +44,7 @@ export class Match3D {
     const c = this.core, gs = c.gs, [aw, hm] = gs.sides.map((s) => s.team); this.home = hm; this.away = aw; prog(0.05, '整理場地'); await tick();
     this.st = new Stadium(c.park, c.F, { time: this.time, q: this.q, home: hm, away: aw, retired: this.retired }); this.scene.add(this.st.g); this.st.g.children.forEach((g, i) => { if (i) g.traverse((o) => { for (const m of [].concat(o.material || [])) if (!m.isShaderMaterial) m.clippingPlanes = this.clip; }); }); const S = SKY.dome, out = this.st.time !== 'dome'; if (out) { this.at = new Atmos(this.scene, this.st); this.wm = c.wmin(); } else { this.scene.fog = new THREE.Fog(S.fog, 200, 900); this.scene.background = new THREE.Color(S.hor); shared.rim.value = S.rim; }
     if (!out) this.scene.add(new THREE.HemisphereLight(S.hs, S.hg, S.hi)); const sun = (this.sun = out ? this.at.sun : new THREE.DirectionalLight(S.sun, S.si)); this.sd = out ? this.at.dir : new V3(...S.sd).normalize(); sun.position.copy(this.sd).multiplyScalar(90); if (!out) this.scene.add(sun, sun.target); if (this.Q.sh) { sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.camera.near = 10; sun.shadow.camera.far = 220; sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.03; this.shR = 0; }
-    prog(0.3, '觀眾進場'); await tick(); this.crowd = new Crowd(this.st, { home: hm, away: aw, fill: this.fill, max: this.Q.crowd, low: this.Q.low, walk: this.Q.walk, q: this.q }); this.scene.add(this.crowd.mesh); if (out) { this.rain = new Rain(this.scene, this.q); this.sky(0, true); }
+    prog(0.3, '觀眾進場'); await tick(); this.crowd = new Crowd(this.st, { home: hm, away: aw, fill: this.fill, max: this.Q.crowd, low: this.Q.low, walk: this.Q.walk, q: this.q }); if (this.seat) { this.crowd.u.uNr.value = 2.3; if (this.st.netP) this.st.netP.visible = false; } this.scene.add(this.crowd.mesh); if (out) { this.rain = new Rain(this.scene, this.q); this.sky(0, true); }
     prog(0.42, '應援團就位'); await tick(); const o = { texK: this.q > 0 ? 0.5 : 0.36, outline: this.Q.out }; this.sq = [new Squad(this.st.stage.R, hm, { girls: this.q ? 8 : 6, ...o }), new Squad(this.st.stage.L, aw, { girls: this.q ? 8 : 6, home: false, ...o }), new Squad(this.st.stage.A, aw, { girls: 0, home: false, ...o })]; /* 一壘側主隊、三壘側客隊 */ for (const s of this.sq) { this.scene.add(s.g); await tick(); }
     this.cast = new Cast(this.scene, c, { get: this.get, texK: this.Q.tex, outline: this.Q.out, shadow: !!this.Q.sh, det: this.Q.det }); this.cast.onMask = (x, z) => this.puff(x, z, 4); this.cast.dugPos = (sd) => this.st.dug[sd === 1 ? 'R' : 'L'].ex; this.cast.onWipe = (a) => { const s = a.lefty ? -1 : 1, c = Math.cos(a.r), q = Math.sin(a.r); this.dust.puff(a.x - s * 0.34 * c + 0.35 * q, a.y + 1.5, a.z + s * 0.34 * q + 0.35 * c, 4, '#DDF2FF', 0.22); }; /* 甩掉汗水 */ const L = this.cast.preload(); for (let i = 0; i < L.length; i++) { this.cast.make(...L[i]); if (i % 3 === 2) { prog(0.5 + (0.4 * i) / L.length, '球員熱身'); await tick(); } }
     { const [d, g] = this.st.tone; shared.clay.value.set(mix(d, '#6B3A1E', 0.22)); shared.turf.value.set(mix(mix(g, '#5A4A26', 0.45), '#20260F', 0.12)); } // 髒污的顏色跟著球場的紅土與草皮
@@ -234,6 +236,7 @@ export class Match3D {
   camUpdate(dt) {
     this.clipOn = false;
     const c = this.core, b = c.ball, P = this.port; this.mt += dt; const wu = !this.cine && !this.replay ? this.bench.cam(P) || this.tv?.cam(P) : null; if (wu) { this.fpN = null; if (wu.fan != null) { if (wu.cut) this.fcm = null; this.fanCam(wu.fan, wu.t); } else this.look(wu.p, wu.l, this.fovFor(wu.f, 0.6), 60, wu.cut); this.wuOn = true; } else if (this.wuOn) { this.wuOn = false; this.lastV = ''; if (!this.cine && !this.replay) { this.mode = 'pitch'; this.camFor('pitch', true); } }
+    if (this.seat) { if (!this.cine && !this.replay) { seatCam(this, dt); return this.camSet(); } this.seatCut = true; }
     if (this.fpN && fpCam(this, dt)) return this.camSet(); const was = this.fpOn; fpOff(this); if (was && !this.cine && !this.replay) this.camFor(this.mode === 'auto' ? 'pitch' : this.mode, true);
     if (!this.cine && !wu) {
       if (this.replay) { /* 重播鏡頭由 playReplay 決定 */ }
@@ -257,7 +260,7 @@ export class Match3D {
     const k = 1 - Math.exp(-this.ck * dt); this.cp.lerp(this.tp, k); this.cl.lerp(this.tl, k); this.fov = lerp(this.fov, this.tf, k); if (this.shake > 0.001) { this.shake *= Math.exp(-7 * dt); } this.camSet();
   }
   // 切換視角：預設／第一人稱
-  setView(m) { this.fpv = m === 'fp'; }
+  setView(m) { this.fpv = m === 'fp'; const s = seatName(m) ? m : null; if (s !== this.seat) { this.seat = s; this.seatCut = true; if (!this.crowd) return; this.crowd.u.uNr.value = s ? 2.3 : 0; if (this.st.netP) this.st.netP.visible = !s; if (!s) { this.lastV = ''; if (!this.cine && !this.replay) this.camFor(this.mode === 'auto' ? 'pitch' : this.mode, true); } } }
   camSet() {
     const s = this.shake * (this.fpOn ? 0 : 0.25); this.cam.position.set(this.cp.x + (Math.random() - 0.5) * s, this.cp.y + (Math.random() - 0.5) * s, this.cp.z); this.cam.lookAt(this.cl); if (Math.abs(this.cam.fov - this.fov) > 0.01 || this.asp !== this.cam.aspect) { this.cam.fov = this.fov; this.asp = this.cam.aspect; this.cam.updateProjectionMatrix(); }
   }
@@ -278,7 +281,7 @@ export class Match3D {
     const bh = c.gs.bat === 1, act = !this.cine ? 1 : this.cineLv ?? 0.4, lead = c.state !== 'over'; let h = lead ? (bh ? act : 0.12) : this.cineLv ?? 0.6, a = lead ? (bh ? 0.12 : act) : this.cineLvA ?? 0.4; if (this.dcV && (this.dcV.t -= dt) <= 0) this.dcV = null; if (this.dcV && !this.cine) { if (this.dcV.ft === 0) h = 1; else a = 1; } { const S = c.state, b = c.ball, fl = !this.cine && (S === 'flight' || S === 'inplay' || S === 'post'); this.crowd.watch(fl ? b.x : 0, fl ? b.y : 1.3, fl ? b.z : S === 'windup' ? -18 : -8); } this.crowd.setCheer(0.2 + h * 0.75, 0.2 + a * 0.75); this.crowd.update(dt, this.beat);
     if (this.cfT > 0) { this.cfT -= dt; const M = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(); this.cf.forEach((p, i) => { p.y -= dt * (1.6 + p.s); p.x += Math.sin(this.t * 1.7 + p.p) * dt * 1.4; e.set(p.r + this.t * 3 * p.s, p.p, this.t * 2); M.compose(new V3(p.x, p.y, p.z), q.setFromEuler(e), new V3(1, 1, 1)); this.conf.setMatrixAt(i, M); }); this.conf.instanceMatrix.needsUpdate = true; if (this.cfT <= 0) this.conf.visible = false; }
     this.veil(); this.overlayUpdate(dt); this.camUpdate(dt); this.wallCut(); this.inView(dt, h, a); if (this.Q.sh) { const f = this.cl, ck = Math.hypot(this.cp.x - f.x, this.cp.z - f.z); const cx = c.state === 'inplay' ? c.ball.x : lerp(f.x, 0, 0.6), cz = c.state === 'inplay' ? c.ball.z : clamp(f.z, -40, 0); const R = c.state === 'inplay' ? 34 : 24;  this.sun.target.position.set(cx * 0.7, 0, c.state === 'inplay' ? cz * 0.75 : -10); this.sun.position.copy(this.sun.target.position).addScaledVector(this.sd, 90); if (this.shR !== R) { this.shR = R; const s = this.sun.shadow.camera; s.left = -R; s.right = R; s.top = R; s.bottom = -R; s.updateProjectionMatrix(); } }
-    if (this.warmL?.length && (c.state === 'between' || c.state === 'ready')) this.warm(this.warmL.pop()); this.r.render(this.scene, this.cam); this.perf(dt);
+    if (this.warmL?.length && (c.state === 'between' || c.state === 'ready')) this.warm(this.warmL.pop()); if (this.Q.sh) { const R = this.r.shadowMap; R.autoUpdate = false; this.sf = (this.sf || 0) + 1; R.needsUpdate = this.sf < 4 || (this.tfps || 60) < 45 || this.sf % 2 === 0; } /* 影子每兩格算一次 */ this.r.render(this.scene, this.cam); this.perf(dt);
   }
   // 牆邊切面用的著色程式：趁投球之間一格準備一個，不拖慢載入，追球時也不會頓
   warm(o) {
@@ -287,10 +290,17 @@ export class Match3D {
   // 鏡頭定位之後：觀眾分格、應援團、球員依畫面大小決定要不要畫、畫多細
   inView(dt, h, a) {
     const vh = this.vh * this.pxs, cam = this.cam, K = vh / Math.tan(rad(cam.fov / 2)), [t0, t1] = LODPX[this.q]; this.crowd.cull(cam, vh); FRU.setFromProjectionMatrix(PMX.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
-    this.sq.forEach((s, i) => { SPH.center.copy(s.g.position); SPH.radius = 10; s.update(dt, this.beat, i ? a : h, s.g.visible && FRU.intersectsSphere(SPH)); });
+    { const q = this.seat && !this.cine && !this.replay; this.sq[0].back = q && this.seat === '1a'; this.sq[1].back = q && this.seat === '3a'; for (const s of this.sq) for (const f of s.flags || []) f.G.visible = !q || f.G.getWorldPosition(FP).distanceTo(this.cp) > 13; } /* 大旗太靠近就先不畫，免得擋住整個畫面 */ this.sq.forEach((s, i) => { SPH.center.copy(s.g.position); SPH.radius = 10; s.update(dt, this.beat, i ? a : h, s.g.visible && FRU.intersectsSphere(SPH)); });
     for (const q of this.cast.map.values()) { if (!q.g.visible) continue; const p = K / Math.max(0.5, cam.position.distanceTo(q.g.position)), l = q.ch.ld, u = l === 0 ? 0.88 : 1, w = l < 2 ? 0.88 : 1; q.ch.lod(p > t0 * u ? 0 : p > t1 * w ? 1 : 2); } prepLod();
   }
-  perf(dt) { this.pf = (this.pf || 0) + 1; this.pt = (this.pt || 0) + dt; if (this.pt > 2.4) { const f = this.pf / this.pt; this.fps = f; this.pf = this.pt = 0; if (f < 27 && this.pxs > 0.7) { this.pxs = Math.max(0.65, this.pxs * 0.85); this.resize(); } else if (f < 25 && !this.cine) { this.crowd.tune(1.3); this.st.lite(); } else if (f > 57 && this.crowd.bias > 1) this.crowd.tune(1 / 1.3); else if (f > 57 && this.pxs < Math.min(devicePixelRatio || 1, this.Q.px) * 0.98) { this.pxs = Math.min(Math.min(devicePixelRatio || 1, this.Q.px), this.pxs * 1.07); this.resize(); } } }
+  // 實際張數跟不上目標就降解析度與觀眾細節；60 張與 30 張的時段分開計
+  perf(dt) {
+    const g = this.tfps || 60, hi = g > 44, A = ((this.pa ||= {})[hi] ||= { f: 0, t: 0 }); A.f++; A.t += dt; if (A.t <= 2.4) return; const f = A.f / A.t, lo = hi ? 27 : g * 0.82, cap = this.pxCap(); this.fps = f; A.f = A.t = 0;
+    if (f < lo && this.pxs > 0.7) { this.pxs = Math.max(0.65, this.pxs * 0.85); this.resize(); } else if (f < lo * 0.92 && !this.cine) { this.crowd.tune(1.3); this.st.lite(); } else if (!hi || f < g * 0.95) return; else if (this.crowd.bias > 1) this.crowd.tune(1 / 1.3); else if (this.pxs < cap * 0.98) { this.pxs = Math.min(cap, this.pxs * 1.07); this.resize(); }
+  }
+  pxCap() { return Math.min(devicePixelRatio || 1, this.lowP ? Math.min(1.1, this.Q.px) : this.Q.px); }
+  // 最省電：解析度再降一級
+  power(on) { if (this.lowP === on) return; const had = this.lowP != null; this.lowP = on; const c = this.pxCap(); if (this.pxs > c || had) { this.pxs = c; this.resize(); } }
   // 打擊與配球視角：隱藏會擋住好球帶的主審與捕手
   veil() { const near = new Set(), thin = new Set(), c = this.core, S = c.state, on = !this.cine && !this.replay && !this.wuOn && (S === 'between' || S === 'ready' || S === 'windup' || S === 'flight' || (S === 'inplay' && c.play?.dead0 && this.mode === 'pitch') || (S === 'post' && this.mode === 'pitch')), hb = on && c.userBat() && !this.fpN, hc = on && c.userCall() && !this.fpN; const u = this.ump.C; u.g.visible = u.sh.visible = u.vis && !(hb || hc || (this.fpN && this.fpN[0] === 'call')); for (const k of [1, 2, 3]) { const q = this.ump[k], nr = !this.cine && !this.replay && this.lastV === 't' && Math.hypot(q.x - this.cp.x, q.z - this.cp.z) < 9.5 && k === 2; const n2 = !this.cine && !this.replay && this.lastV === 'r' && Math.hypot(q.x - this.cp.x, q.z - this.cp.z) < 8; q.g.visible = q.sh.visible = q.vis && !nr && !n2; } if (!this.cine && !this.replay) { const R = this.lastV === 'r'; for (const k in this.coach) { const q = this.coach[k]; if (q.vis) q.g.visible = q.sh.visible = !(R && Math.hypot(q.x - this.cp.x, q.z - this.cp.z) < 8); } if (R) for (const k in c.f) { const q = this.cast.map.get(c.f[k].pid + (k === 'C' ? 'catcher' : 'player')); if (!q?.vis) continue; const ex = q.x - this.cp.x, ez = q.z - this.cp.z, eL = Math.hypot(ex, ez); if (eL < 2.6) near.add(q); else if (this.rw && k !== 'C') { const rx = this.rw[0] - this.cp.x, rz = this.rw[1] - this.cp.z, rl = Math.hypot(rx, rz) || 1, al = (ex * rx + ez * rz) / rl; if (al > 0 && al < rl - 0.15 && Math.abs(ex * rz - ez * rx) / rl < 1.15) thin.add(q); } } }
     for (const q of this.cast.map.values()) { const h = near.has(q), g = thin.has(q); if (h) { q.hid = true; q.g.visible = q.sh.visible = false; } else if (q.hid) { q.hid = false; if (!this.replay) q.g.visible = q.sh.visible = q.vis; } if (!!q.gh !== g) { q.gh = g; const m = q.ch.mat; m.transparent = g; m.opacity = g ? 0.28 : 1; m.needsUpdate = true; q.ch.outline(!g); if (q.ch.glove) q.ch.glove.visible = !g; } } const a = this.cast.fielder('C'); if (a && a.vis) { a.g.visible = a.sh.visible = !hb; const m = a.ch.mat, o = hc ? 0.3 : 1; if (m.opacity !== o) { m.transparent = o < 1; m.opacity = o; m.needsUpdate = true; } a.ch.outline(!hc); if (a.ch.glove) a.ch.glove.visible = true; /* 自己當捕手：身體透明，手套照樣看得到 */ } }

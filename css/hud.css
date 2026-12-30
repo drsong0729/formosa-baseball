@@ -131,3 +131,5 @@
 .pt.sel.sug .num::before{border-color:#0E1B2C}
 
 .shot .kz,.shot .call{visibility:hidden}
+.vm{position:absolute;z-index:6;top:calc(4.3em + var(--safe-t));right:calc(1em + var(--safe-r));background:rgba(14,27,44,.94);color:#fff;border-radius:.6em;padding:.55em .7em;pointer-events:auto;display:grid;gap:.4em;max-width:calc(100vw - 1.6em);max-height:calc(100dvh - 5em);overflow:auto}.vm[hidden]{display:none}.vr{display:grid;grid-template-columns:4.6em 1fr;align-items:center;gap:.6em}.vr>b{font-weight:900;font-size:.9em;opacity:.85}.vr>div{display:flex;flex-wrap:wrap;gap:.35em}.vm button{min-height:40px;padding:0 .8em;border:2px solid rgba(255,255,255,.28);border-radius:.45em;background:none;color:#fff;font:inherit;font-weight:900;white-space:nowrap;cursor:pointer}.vm button:hover{border-color:#fff}.vm button.on{background:#FFC72C;border-color:#FFC72C;color:#0E1B2C}.cine .vm{display:none}
+.port .vm{top:calc(8.1em + var(--safe-t));right:4.4em;max-width:calc(100vw - 5em)}.port .vr{grid-template-columns:1fr;gap:.25em}
