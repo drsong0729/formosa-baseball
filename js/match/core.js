@@ -1,6 +1,7 @@
 // 比賽核心：投打對決、球的運動、守備與跑壘 AI、玩家操作。完全不依賴畫面，可在背景高速執行。
 import { clamp, lerp, hypot, RNG } from '../util.js';
 import { PITCHES, PARKS } from '../data.js';
+import { closest } from './hit.js';
 import { Field, flyPath, integrate, sampleAt, pathPos, BASES, BD, D, RUBBER, PLATE_Z, ZONE, BALL_R, angOf, polar } from './field.js';
 import { fldAt, kmh, spinOf } from '../league/player.js';
 import { zoneAt, cellAt, heatOf, tendOf, isOwn } from '../league/zone.js';
@@ -126,11 +127,11 @@ export class MatchCore {
     else if (S === 'windup') { this.idleMove(dt); this.leadMove(dt); if (this.st >= this.windT) this.release(); }
     else if (S === 'flight') { this.leadMove(dt); this.stFlight(dt); }
     else if (S === 'inplay') this.stPlay(dt);
-    else if (S === 'post') { this.idleMove(dt, true); if (!this.play && this.st > 0.6 && (this.next === 'pitch' || this.next === 'batter')) this.giveBack(); if (this.st > this.wait) this.afterPost(); }
+    else if (S === 'post') { this.idleMove(dt, true); if (!this.play && this.st > 0.6 && (this.next === 'pitch' || this.next === 'batter') && this.t > (this.gb || 0)) this.giveBack(); if (this.st > this.wait) this.afterPost(); }
   }
   // 判定結束後球仍要動完：傳球飛到接球者、滾地球滾到停、接到的球跟著人走
   coast() {
-    const B = this.ball; if (B.mode === 'path' && B.path) { const tb = this.t - B.t0, E = B.path.ev; [B.x, B.y, B.z] = sampleAt(B.path, tb); if (tb * 60 > B.path.px.length && B.y > 0.25) { B.mode = 'none'; B.path = null; B.hold = null; } else if (E.dead && E.dead.why !== 'gr2' && tb > E.dead.t + 0.1) { B.mode = 'none'; B.path = null; B.hold = null; } }
+    const B = this.ball; if (B.mode === 'path' && B.path) { const tb = this.t - B.t0, E = B.path.ev; [B.x, B.y, B.z] = sampleAt(B.path, tb); if (E.out) { /* 停在看台或地上，不消失 */ } else if (tb * 60 > B.path.px.length && B.y > 0.25) { B.mode = 'none'; B.path = null; B.hold = null; } else if (E.dead && E.dead.why !== 'gr2' && tb > E.dead.t + 0.1) { B.mode = 'none'; B.path = null; B.hold = null; } }
     else if (B.mode === 'throw') this.flyThrow(() => { const f = B.rc || this.f.P; B.mode = 'held'; B.hold = f; f.act = 'catch'; f.at = this.t; this.emit('toss', { pos: f.pos }); });
     else if (B.mode === 'held' && B.hold) { B.x = B.hold.x; B.z = B.hold.z; B.y = 1.1; }
   }
@@ -455,11 +456,26 @@ export class MatchCore {
     const e = this.pitch, foul = r.k === 'foul', hook = clamp((r.sp / 45) * 0.8 + this.rng.n(0, 0.3), -1.2, 1.2) * (Math.abs(r.la) < 45 ? 1 : 0.3);
     this.recent.push({ x: e.x, y: e.y, t: e.t, v: e.v, r: foul ? 'F' : 'H' }); if (this.recent.length > 12) this.recent.shift(); this.lastSp[this.gs.bat] = e.v; this.hbpChk = false;
     const [cx, cy, cz] = this.hitPt = e.T ? this.pitchPos(e, clamp(((this.hitAt = this.sw?.tHit > 0 ? Math.min(this.t, this.sw.tHit) : this.t) - e.t0) / e.T, 0, 1.05)) : [e.x, e.y, PLATE_Z - 0.25]; // 球從碰到球棒的那一點飛出去
-    const path = flyPath(this.F, { x: cx, y: Math.max(0.12, cy), z: cz, ev: r.ev, la: r.la, sp: r.sp, wind: this.wind, hook });
+    const fly = (ev, la, sp, free) => flyPath(this.F, { x: cx, y: Math.max(0.12, cy), z: cz, ev, la, sp, wind: this.wind, hook, free }); let path = fly(r.ev, r.la, r.sp);
+    if (this.F.env && !this.fast) { if (foul) path = this.toSeats(path, r, fly); const k = this.seatAt && this.toViewer(path, fly, cx, cz); if (k) { path = k.path; r = { ...r, ev: k.ev, la: k.la, sp: k.sp }; } }
     const fair = path.ev.fair; this.lastHit = { ...r, dist: path.ev.dist, fair };
     this.emit('hit', { ...r, fair, dist: path.ev.dist, hr: !!(path.ev.hr && fair), path, x: e.x, y: e.y, v: e.v, pid: this.bat.pid, pt: [cx, cy, cz] });
     if (path.ev.hr && fair) return this.homeRun(path, r);
     this.beginPlay({ kind: 'bip', path, r, fair });
+  }
+  // 界外球飛出整座球場或停在頂棚上時，力道收小一點，讓球落在觀眾席（判定一樣是界外）
+  toSeats(path, r, fly) {
+    const ok = (p) => p.ev.fair === false && p.ev.dead?.why === 'stand' && p.ev.out && (p.ev.out.net || /^(in|up|of)/.test(p.ev.out.k)); if (path.ev.dead?.why !== 'stand' || ok(path)) return path; const s = Math.sign(r.sp) || 1, a = Math.abs(r.sp);
+    for (const [k, d] of [[0.84, 0], [0.7, 0], [0.78, 12], [0.62, 0], [0.66, 20], [0.9, 24]]) { const p = fly(r.ev * k, Math.min(r.la, 62), s * Math.min(112, a + d)); if (ok(p)) return p; } return path;
+  }
+  // 觀戰坐在看台時，偶爾有一球正好朝自己飛來：內野看台是界外球，外野看台是全壘打。只改飛行路線，界外與全壘打的判定不變
+  toViewer(path, fly, cx, cz) {
+    const S = this.seatAt, E = path.ev, e = S.p, hr = !!(E.hr && E.fair); if (hr !== !!S.of || !(hr || (E.fair === false && E.dead?.why === 'stand')) || Math.random() >= (S.k ?? (hr ? 0.3 : 0.02))) return null;
+    const D = hypot(e[0] - cx, e[2] - cz), az = angOf(e[0] - cx, e[2] - cz), W = (a) => ((((a + 180) % 360) + 360) % 360) - 180;
+    for (const la of hr ? [27, 31, 24, 35, 21] : [34, 44, 26, 54, 62, 69, 75]) {
+      let sp = az, lo = 8, hi = 56, ev = 0; for (let i = 0; i < 17; i++) { ev = (lo + hi) / 2; const p = fly(ev, la, sp, true), n = p.px.length; let j = 1; while (j < n && hypot(p.px[j] - cx, p.pz[j] - cz) < D) j++; if (j >= n || p.ev.land.t < (j - 1) / 60) { lo = ev; continue; } const a = hypot(p.px[j - 1] - cx, p.pz[j - 1] - cz), f = (D - a) / (hypot(p.px[j] - cx, p.pz[j] - cz) - a || 1), y = lerp(p.py[j - 1], p.py[j], f); sp = W(sp + W(az - angOf(lerp(p.px[j - 1], p.px[j], f) - cx, lerp(p.pz[j - 1], p.pz[j], f) - cz))); if (y > e[1]) hi = ev; else lo = ev; }
+      const p = fly(ev, la, sp), q = p.ev; if (ev > 54 || !q.out || q.out.net || (hr ? !(q.hr && q.fair) : q.fair !== false || q.dead?.why !== 'stand')) continue; if (closest(p, e, q.out.t0, (q.out.hit?.t ?? q.out.end) + 0.03)[0] < 0.4) return { path: p, ev, la, sp };
+    } return null;
   }
   beginPlay(o) {
     this.play = { t0: this.t, uf: null, chase: null, thr: 0, errBy: null, outs: [], caught: false, airOut: false, landed: false, tEnd: 0, quiet: 0, moved: false, trace: [], ...o };
@@ -858,7 +874,8 @@ export class MatchCore {
     for (const r of this.runners) { r.u = r.from; r.goal = r.from; r.stealing = false; r.act = 'lead'; } this.runners = this.runners.filter((r) => !r.isB);
     if (bunt && s2) { this.emit('strike', { how: 'bunt', k: true }); return this.finishPA({ code: 'K', adv: [{ from: 0, out: true }] }); }
     gs.foul(); this.emit('foul', {}); for (const k in this.f) this.f[k].role = 'idle';
-    this.set('post'); this.wait = this.fast ? 0.12 : 0.9; this.next = 'pitch'; this.play = null; this.stepOut(0.35);
+    this.gb = 0; const O = this.follow && !this.fast && this.ball.mode === 'path' ? this.ball.path?.ev.out : null, rest = O ? (O.hit?.t ?? O.end) - (this.t - this.ball.t0) + 0.9 : 0; /* 觀戰：等球落地再投下一球 */
+    this.set('post'); this.wait = this.fast ? 0.12 : clamp(rest, 0.9, 6); if (this.wait > 0.9) this.gb = this.t + this.wait - 0.4; this.next = 'pitch'; this.play = null; this.stepOut(0.35);
   }
   groundRule() { const adv = [{ from: 0, to: 2 }]; for (const r of this.runners) if (!r.isB) adv.push({ from: r.from, to: Math.min(4, r.from + 2) }); this.emit('gr2', {}); this.finishPA({ code: '2B', adv }); }
   homeRun(path, r) {

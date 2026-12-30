@@ -25,7 +25,7 @@ const TW = 512, TH = 152; function towels(home, away) {
 // 是主隊球迷的機率：依座位相對本壘的方位
 export function homeOdds(s) { if (s.z0 === 'ofR') return 1; if (s.z0 === 'ofL') return 0; const a = Math.atan2(s.x, s.z + 6), k = clamp((Math.abs(a) - 0.5) / 0.22, 0, 1); return a > 0 ? lerp(0.5, 1, k) : lerp(0.5, 0, k); }
 
-const VERT = `attribute vec3 iW; attribute vec4 a, iP, iM, iS; attribute vec3 j1,j2,j3,j4,j5,j6; uniform float uT,uB,uW,uR,uNr; uniform vec4 uP1,uP2,uM0,uM1,uQ0,uQ1; uniform vec2 uC; uniform vec3 uSd,uSun,uAmb,uL; uniform float fogNear,fogFar;
+const VERT = `attribute vec3 iW; attribute vec4 a, iP, iM, iS; attribute vec3 j1,j2,j3,j4,j5,j6; uniform float uT,uB,uW,uR,uNr; uniform vec4 uH; uniform vec4 uP1,uP2,uM0,uM1,uQ0,uQ1; uniform vec2 uC; uniform vec3 uSd,uSun,uAmb,uL; uniform float fogNear,fogFar;
 varying vec3 vC,vL,vX,vA,vH; varying float vF; flat varying vec4 vK; flat varying vec3 vG;
 vec3 i1,i2,i3,i4,i5,i6; float sd,beat,ph,ty,on,v1,st; vec4 md; bool tow,spin;
 float h1(float k){ return fract(sd*k); }
@@ -47,6 +47,8 @@ void frame(vec3 d, out vec3 X, out vec3 Z){ X=normalize(cross(d,vec3(.02,.03,1.)
 void main(){ i1=j1*j1; i2=j2*j2; i3=j3*j3; i4=j4*j4; i5=j5*j5; i6=j6*j6; /* 顏色以開根號存成 8 位元 */ sd=iM.x; beat=uB*3.14159; ph=(sd-.5)*.55; v1=h1(7.31); float side=iM.y, part=a.x, slot=a.y; bool photo=iM.z>2.5; tow=abs(iM.z-2.)<.1; spin=h1(9.7)>.62;
   // 這位球迷現在的心情：每個人反應快慢不同，還沒輪到的人維持上一個心情
   md=side<.5?uM0:uM1; float dl=h1(17.3)*(md.x>2.5&&md.x<3.5?.22:.5), mt=uT-md.y-dl; if(mt<0.){ md=side<.5?uQ0:uQ1; mt=min(uT-md.y-dl,md.z+9.); } float ed=md.z+h1(5.13)*1.1, lv=smoothstep(0.,.2,mt)*(1.-smoothstep(ed-.3,ed+.25,mt)); ty=md.x; if(ty<.5||photo||iW.x>.01) lv=0.; on=lv*step(h1(29.7),md.w); float ex=step(h1(29.7),md.w*1.35+.12)*step(.4,lv)*ty;
+  { float hk=uT-uH.w; if(hk>-1.&&hk<2.6&&!photo&&iW.x<.01&&distance(iP.xyz,uH.xyz)<2.4+1.6*h1(8.3)){ float q=smoothstep(-1.,-.55,hk)*(1.-smoothstep(2.1,2.6,hk)); if(q>on){ ty=hk<.05&&h1(13.1)>.62?1.:3.; on=q; ex=ty*step(.4,q); } } } // 球飛進來的那一區：周圍的人伸手搶球
+ 
   float ch=mix(uC.x,uC.y,side), up=smoothstep(.12,.5,ch*1.15-h1(3.7)*.45), low=on*step(3.5,ty); if(photo||iW.x>.01) up=0.; float wv=uW<0.?0.:exp(-pow((atan(iP.x,-iP.z)-uW)*3.2,2.)); if(photo||iW.x>.01) wv=0.;
   float hs=ty<1.5?step(.45,h1(3.1)):1.; st=max(max(up,wv),on*hs*step(ty,3.5)); st*=1.-low*.92; if(photo) st=0.;
   float jp=on*(ty>1.5&&ty<2.5?.09*step(.35,v1):ty>2.5&&ty<3.5?.24:0.)*abs(sin(uT*(7.2+h1(2.3))+sd*6.)); float bo=abs(sin(beat+ph));
@@ -109,7 +111,7 @@ export class Crowd {
     const WK = walk ? new Walkers(st, L, Math.min(walk, Math.round(want * 0.05)), rng, rz, loc) : null; if (WK) { const X = new Set(WK.list.map((w) => w.s)); for (let i = L.length - 1; i >= 0; i--) if (X.has(L[i])) L.splice(i, 1); }
     const fans = L.map((s) => this.fan(rng, s, rng.chance(homeOdds(s)) ? 0 : 1, H, A)), ph = shots.map((s) => { const o = this.fan(rng, s, s.side, H, A); o.m = [rng.next(), s.side, 3, rng.f(1.2, 1.34)]; o.r = s.r; o.w = [0, s.tw, s.pt]; return o; }); // 拍照的人：iW 改放腿的方向與鏡頭俯仰
     const wf = WK ? WK.list.map((w) => { const o = this.fan(rng, w.s, rng.chance(homeOdds(w.s)) ? 0 : 1, H, A); o.kind = { spiky: 'short', bald: 'short', bun: 'long', twin: 'long', pony: 'long', bob: 'long', curly: 'short', caplong: 'cap', bucket: 'cap' }[o.kind] || o.kind; o.m[2] = 0; o.w = w; o.r = w.s.r; return o; }) : [];
-    const e = st.S || {}, v4 = (...q) => ({ value: new THREE.Vector4(...q) }); this.u = { uT: { value: 0 }, uB: { value: 0 }, uC: { value: new THREE.Vector2(0.2, 0.2) }, uM0: v4(0, -99, 0, 0), uM1: v4(0, -99, 0, 0), uQ0: v4(0, -99, 0, 0), uQ1: v4(0, -99, 0, 0), uL: { value: new THREE.Vector3(0, 1.2, -9) }, uSd: { value: new THREE.Vector3(...(e.sd || [0.3, 1, 0.4])).normalize() }, uSun: { value: new THREE.Vector3(...rgb(e.sun || '#ffffff')).multiplyScalar((e.si || 2.4) / 3.1) }, uAmb: { value: new THREE.Vector3(...rgb(e.hs || '#dddddd')).multiplyScalar((e.hi || 1.5) / 3.0 * (st.time === 'night' ? 1.55 : st.time === 'dome' ? 1.3 : 1.1)) }, fogColor: { value: new THREE.Color(e.fog || '#8899aa') }, fogNear: { value: 200 }, fogFar: { value: 900 }, uTw: { value: (this.tw = towels(home, away)) }, uW: { value: -1 }, uR: { value: 0 }, uNr: { value: 0 }, uP1: v4(0, 0, 0, 1), uP2: v4(0, 0, 0, 1) };
+    const e = st.S || {}, v4 = (...q) => ({ value: new THREE.Vector4(...q) }); this.u = { uT: { value: 0 }, uB: { value: 0 }, uC: { value: new THREE.Vector2(0.2, 0.2) }, uM0: v4(0, -99, 0, 0), uM1: v4(0, -99, 0, 0), uQ0: v4(0, -99, 0, 0), uQ1: v4(0, -99, 0, 0), uL: { value: new THREE.Vector3(0, 1.2, -9) }, uSd: { value: new THREE.Vector3(...(e.sd || [0.3, 1, 0.4])).normalize() }, uSun: { value: new THREE.Vector3(...rgb(e.sun || '#ffffff')).multiplyScalar((e.si || 2.4) / 3.1) }, uAmb: { value: new THREE.Vector3(...rgb(e.hs || '#dddddd')).multiplyScalar((e.hi || 1.5) / 3.0 * (st.time === 'night' ? 1.55 : st.time === 'dome' ? 1.3 : 1.1)) }, fogColor: { value: new THREE.Color(e.fog || '#8899aa') }, fogNear: { value: 200 }, fogFar: { value: 900 }, uTw: { value: (this.tw = towels(home, away)) }, uW: { value: -1 }, uR: { value: 0 }, uNr: { value: 0 }, uH: v4(0, -99, 0, -99), uP1: v4(0, 0, 0, 1), uP2: v4(0, 0, 0, 1) };
     this.mat = new THREE.ShaderMaterial({ uniforms: this.u, vertexShader: VERT, fragmentShader: FRAG, side: THREE.DoubleSide }); this.mat.defaultAttributeValues.iW = [0, 0, 0]; this.mesh = new THREE.Group(); this.geos = []; this.Q = LQ[q]; this.bias = 1; this.n = fans.length + ph.length + wf.length;
     // 依位置分格：同一格的人在資料裡排在一起
     const C = new Map(); fans.forEach((o) => { const k = Math.floor(o.x / CELL) * 1000 + Math.floor(o.z / CELL) + (o.y > 9 ? 0.5 : 0); if (!C.has(k)) C.set(k, []); C.get(k).push(o); }); const ord2 = [...C.values()].flat(), n = ord2.length; this.F = new Float32Array(n * 8); this.U8 = new Uint8Array(n * 28); this.U32 = new Uint32Array(this.U8.buffer); this.bk = new Uint8Array(n * 5); this.B = []; const ix = new Map();
@@ -136,6 +138,8 @@ export class Crowd {
       c.sort((a, b) => a.w - b.w); const n = [0, 0, 0], got = []; for (const { s, z } of c) { if (n[z] >= (z < 2 ? cap : cap * 0.6) || got.some((o) => Math.hypot(o.x - s.x, o.z - s.z) < 0.8)) continue; n[z]++; const t = rng.f(-4, 4), tx = q.x + Math.cos(q.ry) * t, tz = q.z - Math.sin(q.ry) * t, r = Math.atan2(tx - s.x, tz - s.z), d = Math.hypot(tx - s.x, tz - s.z); got.push({ ...s, seat: s, side, r, tw: Math.atan2(Math.sin(s.r - r), Math.cos(s.r - r)), pt: (q.y + 0.95 - s.y - 1.1) / d }); } out.push(...got); }
     return out;
   }
+  // 有球要落在 (x, y, z)，還有 sec 秒
+  near(x, y, z, sec) { this.u.uH.value.set(x, y, z, this.u.uT.value + sec); }
   // 天色與雨衣
   setEnv(E) { const u = this.u, k = 1.1 + 0.45 * E.nt; u.uSun.value.set(...E.sun).multiplyScalar(E.si / 3.1); u.uAmb.value.set(...E.hs).multiplyScalar((E.hi / 3) * k); u.uSd.value.copy(E.dir); u.fogColor.value.setRGB(E.fog[0], E.fog[1], E.fog[2], 'srgb-linear'); u.fogNear.value = E.near; u.fogFar.value = E.far; }
   setRain(k) { this.u.uR.value += (k - this.u.uR.value) * 0.02; }

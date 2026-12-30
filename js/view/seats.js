@@ -24,8 +24,10 @@ export function seatPos(st, key) {
 // 每幀的視線：投打對決時看本壘與投手丘，球打出去就跟著球
 export function seatCam(v, dt) {
   const c = v.core, b = c.ball, S = (v.seatS ||= {}), P = v.port, asp = v.cam.aspect; if (S.k !== v.seat) { S.k = v.seat; S.p = seatPos(v.st, v.seat); S.l = null; } const [x, y, z] = S.p, near = v.seat === '1a' || v.seat === '3a'; let tx, ty, tz, w, k = 3.2;
+  const fo = v.str?.fly(0.7), inc = v.str?.inc(); /* 飛進看台的界外球；朝自己飛來的球 */
   const act = v.cast.map.get(c.runners.find((q) => q.isB)?.pid + 'player'), hr = v.mode === 'hr' && c.state !== 'between', live = c.state === 'inplay' && c.play && (c.play.kind === 'bip' || c.play.kind === 'hr' || c.play.kind === 'loose' || c.play.steal);
   if (hr && v.mt > (c.hrT ?? 3) + 1.3 && act?.vis) { tx = act.x; ty = 1.2; tz = act.z; w = 9; k = 2.6; } else if (c.hrH && c.state === 'post') { tx = 0; ty = 1.2; tz = -1; w = 8; k = 2.6; }
+  else if (fo && (fo.o.live || inc)) { [tx, ty, tz] = fo.p; w = inc ? 7 : 11; k = inc ? 13 : 7; }
   else if ((live || hr) && b.mode !== 'none') { const f = c.play?.chase || (b.mode === 'held' ? b.hold : null); tx = f ? lerp(b.x, f.x, 0.25) : b.x; tz = f ? lerp(b.z, f.z, 0.25) : b.z; ty = Math.max(1, b.y * 0.8); w = b.mode === 'path' ? 13 : 10; k = b.mode === 'path' ? 7 : 5; }
   else if (c.state === 'post' && c.st < 1.1 && S.l) { [tx, ty, tz] = S.t; w = S.w; } else { tx = 0; ty = 1.1; tz = RUBBER * 0.42; w = null; }
   S.t = [tx, ty, tz]; S.w = w; const d = Math.max(4, H(tx - x, ty - y, tz - z)); let hv; // hv：水平視角的一半

@@ -33,6 +33,7 @@ export class Field {
     this.fs = f; this.back = 16.6 * f;
     this.side = this._side(f);
     this.friction = park.turf === 'art' || park.turf === 'dome' ? 0.78 : 1;
+    this.env = null; // 有畫面時放看台與護網的碰撞資料（match/hit.js），球會真的落在座位上
     this.dome = park.roof === 'dome'; this.wet = 0; // 濕滑程度 0～1
   }
   fence(th) { // 全壘打牆距離（角度 -45 左～45 右）
@@ -78,9 +79,9 @@ export class Field {
 const KD = 0.0054, KL = 0.00205;
 // 積分整段球路。回傳取樣陣列（每 1/60 秒）與關鍵事件
 export function flyPath(field, o) {
-  const { x = 0, y = 0.85, z = -0.4, ev, la, sp, wind = [0, 0], back = null, hook = 0 } = o;
+  const { x = 0, y = 0.85, z = -0.4, ev, la, sp, wind = [0, 0], back = null, hook = 0, free = false } = o;
   const c = Math.cos(rad(la)), v = [ev * c * Math.sin(rad(sp)), ev * Math.sin(rad(la)), -ev * c * Math.cos(rad(sp))];
-  return integrate(field, [x, y, z], v, { wind, lift: back ?? clamp((la + 2) / 22, -0.35, 1), hook });
+  return integrate(field, [x, y, z], v, { wind, lift: back ?? clamp((la + 2) / 22, -0.35, 1), hook, live: !free });
 }
 export function integrate(field, p0, v0, { wind = [0, 0], lift = 0, hook = 0, bounced = false, live = true, tmax = 11 } = {}) {
   const N = Math.ceil(tmax * 60), px = [], py = [], pz = [];
@@ -88,6 +89,8 @@ export function integrate(field, p0, v0, { wind = [0, 0], lift = 0, hook = 0, bo
   const dt = 1 / 240, kd = KD * (field.dome ? 1.085 : 1), kl = KL * lift * (field.dome ? 0.84 : 1);
   const ev = { land: null, hr: null, gr2: null, wall: null, dead: null, fair: null, rest: null, apex: 0, stand: null };
   let roll = false, nb = bounced ? 1 : 0, step = 0, decided = null;
+  const acc = (vx, vy, vz) => { const rx = vx - wind[0], rz = vz - wind[1], sp = Math.hypot(rx, vy, rz) || 1e-6, dk = kd * sp; let ax = -dk * rx, ay = -dk * vy - 9.81, az = -dk * rz; if (kl) { const uy = vy / sp, ux = rx / sp, uz = rz / sp, lx = -uy * ux, ly = 1 - uy * uy, lz = -uy * uz, a = (kl * sp * sp) / (Math.hypot(lx, ly, lz) || 1); ax += lx * a; ay += ly * a; az += lz * a; } if (hook) { const h = hook * 0.0012 * sp * sp, hn = Math.hypot(rx, rz) || 1; ax += (-rz / hn) * h; az += (rx / hn) * h; } return [ax, ay, az]; };
+  const inF = (x, z) => { const th = angOf(x, z); return Math.abs(th) <= 45 ? Math.hypot(x, z) < field.fence(th) : !field.beyondFoul(x, z); }, leave = () => { const E = field.env; if (!E) return false; ev.out = E.run({ x, y, z, vx, vy, vz, t, step }, [px, py, pz], acc, inF); return true; }; // 飛出場外：接著算到落地停下來
   const mark = (fair) => { if (decided == null) { decided = fair; ev.fair = fair; ev.tFair = t; } };
   px.push(x); py.push(y); pz.push(z);
   while (t < tmax) {
@@ -121,15 +124,15 @@ export function integrate(field, p0, v0, { wind = [0, 0], lift = 0, hook = 0, bo
         const f = field.fence(th);
         if (r >= f - 0.05) {
           if (y > field.wall) { if (nb === 0) { mark(true); ev.hr = { t, x, y, z, th }; } else { ev.gr2 = { t, x, z }; } ev.dead = { t, why: nb === 0 ? 'hr' : 'gr2' }; // 繼續飛一小段供畫面使用
-            for (let k = 0; k < 150; k++) { for (let q = 0; q < 4; q++) { const s2 = Math.hypot(vx, vy, vz); vx -= kd * s2 * vx * dt; vy -= (kd * s2 * vy + 9.81) * dt; vz -= kd * s2 * vz * dt; x += vx * dt; y = Math.max(standH(r, Math.hypot(x, z), field), y + vy * dt); z += vz * dt; if (y <= standH(r, Math.hypot(x, z), field) + 0.01) { vx *= 0.6; vz *= 0.6; vy = Math.abs(vy) * 0.25; } } px.push(x); py.push(y); pz.push(z); }
+            if (!leave()) for (let k = 0; k < 150; k++) { for (let q = 0; q < 4; q++) { const s2 = Math.hypot(vx, vy, vz); vx -= kd * s2 * vx * dt; vy -= (kd * s2 * vy + 9.81) * dt; vz -= kd * s2 * vz * dt; x += vx * dt; y = Math.max(standH(r, Math.hypot(x, z), field), y + vy * dt); z += vz * dt; if (y <= standH(r, Math.hypot(x, z), field) + 0.01) { vx *= 0.6; vz *= 0.6; vy = Math.abs(vy) * 0.25; } } px.push(x); py.push(y); pz.push(z); }
             break; }
           const nx = -x / r, nz = -z / r, vn = vx * nx + vz * nz;
           if (vn < 0) { vx -= 1.36 * vn * nx; vz -= 1.36 * vn * nz; vx *= 0.72; vz *= 0.72; if (!ev.wall) ev.wall = { t, x, z, y }; }
           x = (x * (f - 0.08)) / r; z = (z * (f - 0.08)) / r;
         }
       } else if (field.beyondFoul(x, z)) {
-        if (y > 1.1 || nb === 0) { mark(false); ev.stand = { t, x, z }; ev.dead = { t, why: 'stand' }; for (let k = 0; k < 40; k++) { x += vx / 90; z += vz / 90; y = Math.max(1.2, y + vy / 60); vy -= 9.8 / 60; px.push(x); py.push(y); pz.push(z); } break; }
-        const q = Math.hypot(x, z) || 1; vx *= -0.3; vz *= -0.3; x -= (x / q) * 0.2; z -= (z / q) * 0.2; if (!ev.wall) ev.wall = { t, x, z, y };
+        if (y > 1.1) { mark(false); ev.stand = { t, x, z }; ev.dead = { t, why: 'stand' }; if (leave()) { x += vx * 0.44; z += vz * 0.44; break; } for (let k = 0; k < 40; k++) { x += vx / 90; z += vz / 90; y = Math.max(1.2, y + vy / 60); vy -= 9.8 / 60; px.push(x); py.push(y); pz.push(z); } break; }
+        const q = Math.hypot(x, z) || 1; vx *= -0.3; vz *= -0.3; x -= (x / q) * 0.2; z -= (z / q) * 0.2; if (nb === 0) { mark(false); ev.land ||= { t, x, z, v: 0 }; } if (!ev.wall) ev.wall = { t, x, z, y };
       }
     }
     t += dt; step++;

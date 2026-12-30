@@ -8,7 +8,7 @@ import { modal, toast, confirmBox } from './kit.js';
 import { device, initDevice, force } from './device.js';
 import * as SV from '../save.js';
 import * as CL from '../cloud.js';
-import { scanLeague, scanMatch } from '../achieve.js';
+import { scanLeague, scanMatch, unlock } from '../achieve.js';
 import { TEAMS, PARKS, SPONSORS } from '../data.js';
 import { P as getP, dateOf, passDays, wxOf, advanceTo, applyResult, newGame, attendance, simGame } from '../league/league.js';
 import { afterPost } from '../league/post.js';
@@ -67,7 +67,7 @@ export class App {
   async match(g, gs, ctl, o = {}) {
     const info = this.infoOf(g), T = gs.sides.map((s) => s.team), ld = this.loading(PARKS[g.park].name, `<div class="mu">${[0, 1].map((i) => `<div>${logo(T[i], 84)}${TEAMS[T[i]].full}</div>${i ? '' : '<em>對</em>'}`).join('')}</div>`); this.lob.clear(); this.snd.unlock(); this.snd.stopMusic(0.5); await new Promise((r) => setTimeout(r, 30)); const S = this.set, cap = PARKS[g.park].cap;
     return new Promise((done) => {
-      const end = (r, x) => { const ft = this.m?.ft; this.m = null; if (r) { this.medals(scanMatch(r, ctl, g, ft)); CL.mark('*', 5000); setTimeout(() => CL.flush(), 3000); } this.ui.classList.remove('off'); done(r ? { gs: r, ...x } : null); }; const m = (this.m = new Match({ get: (id) => this.find(id), gs, ctl, canvas: this.cv, hudRoot: this.hud, time: this.timeOf(g), fill: Math.min(1, Math.max(0.03, info.att / cap)), retired: this.L ? this.L.teams[T[1]].ret.map((r) => r.num) : [], info, audio: this.snd, opt: { ...S, q: this.q(), ...o }, settings: (mm) => this.matchSet(mm), onPov: (k) => { this.set[ctl.mode === 'watch' ? 'wv' : 'pov'] = k; SV.settings.save(this.set); }, onEnd: (r, x) => end(r, x), onQuit: o.noquit ? null : () => end(null), onReady: () => { this.ui.classList.add('off'); ld.done(); } }));
+      const end = (r, x) => { const ft = this.m?.ft; this.m = null; if (r) { this.medals(scanMatch(r, ctl, g, ft)); CL.mark('*', 5000); setTimeout(() => CL.flush(), 3000); } this.ui.classList.remove('off'); done(r ? { gs: r, ...x } : null); }; const m = (this.m = new Match({ get: (id) => this.find(id), gs, ctl, canvas: this.cv, hudRoot: this.hud, time: this.timeOf(g), fill: Math.min(1, Math.max(0.03, info.att / cap)), retired: this.L ? this.L.teams[T[1]].ret.map((r) => r.num) : [], info, audio: this.snd, opt: { ...S, q: this.q(), ...o }, settings: (mm) => this.matchSet(mm), onPov: (k) => { this.set[ctl.mode === 'watch' ? 'wv' : 'pov'] = k; SV.settings.save(this.set); }, onK: () => { const L = unlock('w1'); if (L.length) CL.mark('*', 5000); return L; }, onEnd: (r, x) => end(r, x), onQuit: o.noquit ? null : () => end(null), onReady: () => { this.ui.classList.add('off'); ld.done(); } }));
       m.run((p, t) => ld.set(p, t)).catch((e) => { console.error(e); ld.done(); m.dispose(); toast('比賽載入失敗，請重試'); end(null); });
     });
   }

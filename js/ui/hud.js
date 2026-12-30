@@ -72,6 +72,10 @@ export class Hud {
   lower(html, sec = 3) { const e = this.e.lt; e.innerHTML = html; e.classList.add('show'); clearTimeout(this.lk); this.lk = setTimeout(() => e.classList.remove('show'), sec * 1000); }
   // 重播標示與轉場
   rpl(name, sp = 1) { const e = this.e.rpl; e.hidden = !name; this.root.classList.toggle('rep', !!name); if (name) { e.lastChild.textContent = `${name}${sp < 0.5 && !(this.view.port && name.length > 14) ? '　慢動作' : ''}`; again(e, 'in'); } }
+  // 被球打到的紅色畫面；t 為 null 時收掉
+  ko(t) { this.root.querySelector('.kov')?.remove(); if (!t) return; const e = document.createElement('div'); e.className = 'kov'; e.setAttribute('role', 'alert'); e.innerHTML = `<b>${esc(t)}</b>`; this.root.append(e); }
+  // 眼皮：0 閉上、1 全開
+  lid(o) { let e = this.root.querySelector('.lid'); if (!e) { e = document.createElement('div'); e.className = 'lid'; e.innerHTML = '<i></i><i></i>'; this.root.prepend(e); } e.style.setProperty('--o', o.toFixed(3)); e.hidden = o >= 1; }
   wipe(team) { const e = this.e.wipe, T = TEAMS[team] || TEAMS[0]; e.style.setProperty('--a', T.c1); e.style.setProperty('--b', T.c2); again(e, 'go'); }
   hideLower() { clearTimeout(this.lk); this.e.lt.classList.remove('show'); }
   img(p) { return `<canvas class="por" width="160" height="160" data-por="${p.id}" style="--c:${lead(this.core.gs.sides[0].order.some((o) => o.pid === p.id) || this.core.gs.used[0].includes(p.id) ? this.T[0] : this.T[1])}"></canvas>`; }
