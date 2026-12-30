@@ -17,6 +17,7 @@ const SITE = {
   7: { az: 179, w: [[340, 2.0], [200, 1.9], [270, 2.2], [0, 2.2]], r: [0.09, 0.26, 0.24, 0.05] },  // 嘉義
   8: { az: 180, w: [[50, 2.6], [200, 2.2], [150, 2.5], [45, 3.1]], r: [0.18, 0.24, 0.14, 0.22] }, // 花蓮，面向正南，中央山脈在右側
   9: { az: 34, w: [[40, 2.5], [180, 2.1], [120, 2.4], [35, 3.0]], r: [0.14, 0.22, 0.14, 0.18] }, // 臺東
+  10: { az: 54, w: [[350, 1.9], [200, 1.8], [280, 2.2], [0, 2.3]], r: [0.1, 0.27, 0.26, 0.05] }, // 雲林斗六，靠近山邊，夏天常有午後雷陣雨
 };
 const KIND = [[0.72, 0.23, 0.05], [0.36, 0.38, 0.26], [0.26, 0.29, 0.45], [0.66, 0.26, 0.08]]; // 毛毛雨／陣雨／大雨的比例
 const SUNSET = { 2: 18 * 60, 3: 18 * 60 + 8, 4: 18 * 60 + 20, 5: 18 * 60 + 34, 6: 18 * 60 + 45, 7: 18 * 60 + 46, 8: 18 * 60 + 28, 9: 17 * 60 + 58, 10: 17 * 60 + 28, 11: 17 * 60 + 8 };
@@ -27,7 +28,7 @@ const rad = (a) => (a * Math.PI) / 180;
 // opt：{ time:'eve'|'day'|'night', rain:'none'|'drizzle'|'heavy', wind:'none'|'out'|'in'|數字 }
 export function makeWeather({ park = 0, month = 6, seed = 1, opt = {} } = {}) {
   const S = SITE[park] || SITE[0], m = clamp(month, 2, 11), r = new RNG((seed * 2654435761 + park * 97 + 13) >>> 0), se = season(m), e = [0, 0, 0, 0].map(() => r.f(0, 6.283));
-  const d = { park, month: m, dome: !!S.dome, az: S.az, time: S.dome ? 'dome' : opt.time || 'eve', set: SUNSET[m] - (park >= 8 ? 5 : 0), sunAz: SUN_AZ[m], ph: e, cloud: r.f(0, 0.55), wind: { dir: 0, spd: 0, fade: 1 }, rain: { k: 'none', p: [] }, delay: 0, base: 0 };
+  const d = { park, month: m, dome: !!S.dome, az: S.az, time: S.dome ? 'dome' : opt.time || 'eve', set: SUNSET[m] - (park === 8 || park === 9 ? 5 : 0), sunAz: SUN_AZ[m], ph: e, cloud: r.f(0, 0.55), wind: { dir: 0, spd: 0, fade: 1 }, rain: { k: 'none', p: [] }, delay: 0, base: 0 };
   if (S.dome) return d;
   // 風
   { const [dir, mean] = S.w[se]; let v = mean * clamp(Math.exp(r.n(0, 0.42)), 0.2, 2.3), a = dir + r.n(0, 18 + 34 * clamp(1 - v / 3, 0, 1)); if (opt.wind === 'none') v = 0; else if (opt.wind === 'out' || opt.wind === 'in') { v = r.f(4.2, 7.2); a = S.az + (opt.wind === 'out' ? 180 : 0) + r.f(-16, 16); } d.wind = { dir: ((a % 360) + 360) % 360, spd: Math.min(9, v), fade: opt.wind === 'out' || opt.wind === 'in' ? 1 : [0.85, 0.7, 0.5, 0.95][se] }; }

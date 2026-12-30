@@ -160,6 +160,8 @@ export const PN = 54; // 姿勢欄位數
 const RCH = (THI + SHI) * 0.996, _h = new V3(), _u = new V3(), _w = new V3(), _x = new V3(), _y = new V3(), _z = new V3(), _g = new V3(), _d = new V3(), _hc = new V3(), _tc = new V3(), _bc = new V3(), _e = new THREE.Euler(), _qf = new Q(), _m2 = new M4();
 // ── 人體關節極限（度）。頭轉不夠時由胸口、骨盆幫忙轉，視線方向不變 ──
 export const LIM = { headY: 74, headUp: 52, headDn: 48, headR: 34, spY: 46, spF: 72, spB: 26, spR: 32, hipF: 122, hipE: 28, hipA: 48, hipAd: 24, hipR: 42, knee: 142, dorsi: 32, plantar: 52, footY: 68, elbow: 0.128, armI: 96, armE: 104 };
+// 目標在正後方附近時，頭維持原本那一側，不會左右甩
+const side = (z, a, keep = 0) => { a = Math.atan2(Math.sin(a), Math.cos(a)); if (Math.abs(a) > 2.2 && z.s && Math.sign(a) !== z.s) a += z.s * 6.28318; else if (!keep) z.s = Math.sign(a) || 1; return a; };
 const LP = new Float32Array(PN), soft = (v, lo, hi) => { const w = 8; if (v > hi - w) { const e = v - hi + w; return hi - w + w * (1 - Math.exp(-e / w)); } if (v < lo + w) { const e = lo + w - v; return lo + w - w * (1 - Math.exp(-e / w)); } return v; };
 export function limitPose(P, lx = 0, ly = 0, m = 1, air = false) {
   const Q2 = LP; Q2.set(P); const dg = 57.29578, hy = P[10] + ly * m * dg, hc = soft(hy, -LIM.headY, LIM.headY); let ex = hy - hc; Q2[10] = hc - ly * m * dg; Q2[7] += ex * 0.55; const sc = soft(Q2[7], -LIM.spY, LIM.spY); ex = Q2[7] - sc; Q2[7] = sc; Q2[1] += ex;
@@ -188,6 +190,8 @@ function forearm(sg, ux, uy, uz, fx, fy, fz, w) {
 function palmN(sg, u, f, out) {
   const q = 1 / Math.max(0.06, 1 - u.y), bx = -sg * (1 - u.x * u.x * q), by = -sg * u.x, bz = sg * u.x * u.z * q; let x = (u.y * f.z - u.z * f.y) * sg, y = (u.z * f.x - u.x * f.z) * sg, z = (u.x * f.y - u.y * f.x) * sg; const l = h3(x, y, z), k = clamp((l - 0.12) / 0.3, 0, 1), i = l > 1e-4 ? k / l : 0; x = x * i + bx * (1 - k); y = y * i + by * (1 - k); z = z * i + bz * (1 - k); const d = x * f.x + y * f.y + z * f.z; out.set(x - d * f.x, y - d * f.y, z - d * f.z); if (out.lengthSq() < 1e-4) out.set(-sg, 0, 0); return out.normalize();
 }
+// 只留下某些骨頭的三角形，頂點資料共用
+const subs = new WeakMap(); function partOf(g, k) { const M = subs.get(g) || {}; subs.set(g, M); if (M[k]) return M[k]; const S = g.attributes.skinIndex.array, I = g.index.array, ix = [], ok = k === 'arms' ? (b) => b >= J.foreL && b <= J.handR && b !== J.armR : (b) => b !== J.head; for (let t = 0; t < I.length; t += 3) if (ok(S[I[t] * 4])) ix.push(I[t], I[t + 1], I[t + 2]); const q = new THREE.BufferGeometry(); for (const n in g.attributes) q.setAttribute(n, g.attributes[n]); q.setIndex(ix); q.boundingSphere = g.boundingSphere; return (M[k] = q); }
 const GDET = [1, 0.6, 0.4], BSPH = new THREE.Sphere(new V3(0, 0.95, 0), 2.1), h2 = (a, b) => Math.sqrt(a * a + b * b), h3 = (a, b, c) => Math.sqrt(a * a + b * b + c * c);
 export class Chibi {
   constructor(o) {
@@ -203,16 +207,19 @@ export class Chibi {
   skin(g, m) { const s = new THREE.SkinnedMesh(g, m); s.boundingSphere = BSPH; s.bind(this.skel, new M4()); this.inner.add(s); return s; } // 自己給外接球：鏡頭外的人不畫、也不算骨架
   setHead(n) {
     if (this.headN === n) return; this.headN = n; const hs = this.o.look.hair; if (!n && this.kind !== 'cheer' && (hs === 0 || hs === 2 || hs === 4 || hs === 6)) n = 'ht' + hs; this.hatN = n; for (const k of ['hat', 'hatO']) if (this[k]) this[k].visible = false; if (!n) return; const g = hatG(n, lodDet(this.o.det ?? 1, this.ld));
-    if (!this.hat0) { this.hat0 = this.skin(g, this.mat); this.hat0.castShadow = !!this.o.shadow; if (this.out) this.hatO0 = this.skin(g, outlineMat(true)); } this.hat = this.hat0; this.hatO = this.hatO0; this.hat.geometry = g; this.hat.visible = true; if (this.hatO) this.hatO.geometry = g; this.syncOut();
+    if (!this.hat0) { this.hat0 = this.skin(g, this.mat); this.hat0.castShadow = !!this.o.shadow; if (this.out) this.hatO0 = this.skin(g, outlineMat(true)); } this.hat = this.hat0; this.hatO = this.hatO0; this.hat.geometry = g; if (this.hatO) this.hatO.geometry = g; this.syncOut();
   }
   // 依畫面上的大小換模型：0 近看 1 中距離 2 很遠（不畫描邊）
   lod(n) {
     if (n === this.ld) return; const d = lodDet(this.o.det ?? 1, n), L = this.o.look, bk = `b_${this.kind}_${L.hair}_${L.socks}_${d}`, hk = this.hatN && `h_${this.hatN}_${d}`;
     if (!gready(bk) || (hk && !gready(hk))) { if (this.wait !== n) { this.wait = n; if (!gready(bk)) todo.push(() => bodyG(this.kind, L, d)); if (hk && !gready(hk)) todo.push(() => hatG(this.hatN || 'cap', d)); } return; }
-    this.wait = null; this.ld = n; const g = bodyG(this.kind, L, d); this.mesh.geometry = g; if (this.out) this.out.geometry = g; if (hk) { const h = hatG(this.hatN, d); this.hat.geometry = h; if (this.hatO) this.hatO.geometry = h; } if (this.glove) this.gloveG(); this.syncOut();
+    this.wait = null; this.ld = n; this.body(bodyG(this.kind, L, d)); if (hk) { const h = hatG(this.hatN, d); this.hat.geometry = h; if (this.hatO) this.hatO.geometry = h; } if (this.glove) this.gloveG(); this.syncOut();
   }
+  // 第一人稱：鏡頭在自己頭裡，頭不畫。'body' 看得到自己的身體、'arms' 只留兩隻手
+  own(v) { if (this.fv === v) return; this.fv = v; this.body(this.bg || this.mesh.geometry); this.syncOut(); }
+  body(g) { this.bg = g; const q = this.fv ? partOf(g, this.fv) : g; this.mesh.geometry = q; if (this.out) this.out.geometry = q; }
   outline(v) { if (this.oV !== v) { this.oV = v; this.syncOut(); } }
-  syncOut() { const v = this.oV !== false && this.ld < 2; if (this.out) this.out.visible = v; if (this.hatO) this.hatO.visible = v && !!this.hatN; if (this.glove?.children[1]) this.glove.children[1].visible = v; }
+  syncOut() { const v = this.oV !== false && this.ld < 2; if (this.out) this.out.visible = v; if (this.hat) this.hat.visible = !!this.hatN && !this.fv; if (this.hatO) this.hatO.visible = v && !!this.hatN && !this.fv; if (this.glove?.children[1]) this.glove.children[1].visible = v; }
   // 脫帽致意時拿在右手的帽子
   capHand(on) { if (!!this.capH === !!on) return; if (!on) { this.bones[J.handR].remove(this.capH); this.capH = null; return; } const g = partG('cap'), G = (this.capH = new THREE.Group()), q = new THREE.Group(); q.add(new THREE.Mesh(g, this.mat)); if (this.out) q.add(new THREE.Mesh(g, outlineMat())); q.position.set(0, -0.44, 0); G.add(q); G.position.set(0, -0.1, 0.05); G.rotation.set(rad(-100), 0, 0); G.scale.setScalar(0.8); this.bones[J.handR].add(G); }
   setGlove(on, side = 'L', ci = 0, kind = 'i') {
@@ -225,10 +232,10 @@ export class Chibi {
   face(i) { const u = this.mat.userData.uFace || (this.mat.userData.uFace = { value: 0 }); u.value = i; this.fx = i; }
   // 依目前 pose 陣列設定骨架。P 欄位見 anim.js
   apply(P0, { bat = false, mirror = 1, air = false } = {}) {
-    const P = limitPose(P0, this.lx, this.ly, mirror, air), B = this.bones, r = rad, m = mirror; const L = m === 1 ? 1 : -1; const rx = r(P[0]), ry = r(P[1]) * m, rz = r(P[2]) * m;
+    const gz = this.gz, lx = gz ? clamp(-gz.p, -1, 0.9) - rad(P0[9] + P0[6]) * 0.8 : this.lx, ly = gz ? clamp(side(gz, gz.y - this.group.rotation.y - rad(P0[1] + P0[7]) * mirror), -2, 2) - rad(P0[10]) * mirror : this.ly; const P = limitPose(P0, lx, ly, mirror, air), B = this.bones, r = rad, m = mirror; const L = m === 1 ? 1 : -1; const rx = r(P[0]), ry = r(P[1]) * m, rz = r(P[2]) * m;
     const tL = m === 1 ? 18 : 23, tR = m === 1 ? 23 : 18; const legH = (i) => { const a = rx + r(P[i]), z = r(P[i + 2]); return HIP + THI * Math.cos(a) * Math.cos(z) + SHI * Math.cos(a + r(P[i + 3])) * Math.cos(z * 0.6) + ANK; };
     const gy = air ? 0.58 : Math.max(legH(18), legH(23)); B[0].position.set(P[3] * m, gy + P[4], P[5]); B[0].rotation.set(rx, ry, rz, 'YXZ');
-    B[1].rotation.set(r(P[6]), r(P[7]) * m, r(P[8]) * m, 'YXZ'); B[2].rotation.set(r(P[9]) + this.lx, r(P[10]) * m + this.ly, r(P[11]) * m, 'YXZ');
+    B[1].rotation.set(r(P[6]), r(P[7]) * m, r(P[8]) * m, 'YXZ'); B[2].rotation.set(r(P[9]) + lx, r(P[10]) * m + ly, r(P[11]) * m, 'YXZ'); if (gz) this.gazeTo(gz);
     const leg = (b, i) => { B[b].rotation.set(r(P[i]), r(P[i + 1]) * m, r(P[i + 2]) * m, 'YXZ'); B[b + 1].rotation.set(r(P[i + 3]), 0, 0); B[b + 2].rotation.set(r(P[i + 4]), 0, 0); }; leg(J.legL, tL); leg(J.legR, tR);
     const w = P[36]; if (w > 0.002) this.plant(P, w, m, air);
     B[0].updateMatrix(); B[1].updateMatrix(); B[2].updateMatrix(); _m.multiplyMatrices(B[0].matrix, B[1].matrix);
@@ -242,6 +249,8 @@ export class Chibi {
     } else { const a = m === 1 ? 12 : 15, b = m === 1 ? 15 : 12; this.hand('L', P[a] * L, P[a + 1], P[a + 2], P[m === 1 ? 34 : 35], P[m === 1 ? 48 : 49], hr); this.hand('R', P[b] * L, P[b + 1], P[b + 2], P[m === 1 ? 35 : 34], P[m === 1 ? 49 : 48], hr); }
     if (this.glove && this.arm) this.wrist(this.gSide, this.arm[this.gSide].n, this.arm[this.gSide].f, this.glove.quaternion, 20);
   }
+  // 第一人稱：頭直接轉到視線方向（世界座標的方位與俯仰），超過頸部極限就停在極限
+  gazeTo(gz) { const z = gz; const B = this.bones; _q.copy(B[0].quaternion).multiply(B[1].quaternion).invert().multiply(_q2.setFromEuler(_e.set(-z.p, z.y - this.group.rotation.y, 0, 'YXZ'))); _e.setFromQuaternion(_q, 'YXZ'); B[2].rotation.set(clamp(_e.x, -rad(66), rad(LIM.headDn + 8)), clamp(side(gz, _e.y, 1), -rad(LIM.headY + 4), rad(LIM.headY + 4)), clamp(_e.z, -rad(LIM.headR), rad(LIM.headR)), 'YXZ'); }
   // 手的目標若落在頭或軀幹裡，推到表面再伸手
   hand(s, x, y, z, sw, ez, hr, want = null) {
     y += SH_Y; let dx = x - _hc.x, dy = y - _hc.y, dz = z - _hc.z, d = h3(dx, dy, dz), R = hr + 0.045; if (d < R) { if (d < 0.02) { dz = 1; d = 1; } const k = R / d; x = _hc.x + dx * k; y = _hc.y + dy * k; z = _hc.z + dz * k; }

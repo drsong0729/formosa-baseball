@@ -31,7 +31,7 @@ export class Controls {
   joyR() { const j = this.hud.root.querySelector('.joy'); return j ? j.offsetWidth / 2 : 60; }
   joyEl(x, y) { const j = this.hud.root.querySelector('.joy'); if (!j) return; if (x == null) { j.style.cssText = ''; j.firstChild.style.transform = ''; } else { j.style.left = x + 'px'; j.style.top = y + 'px'; j.style.bottom = 'auto'; j.style.marginBottom = '0'; } }
   key(e, on) {
-    if (/INPUT|TEXTAREA|SELECT/.test(e.target?.tagName || '')) return; const k = e.code, m = this.hud.mode; if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(k)) e.preventDefault(); this.keys[k] = on; if (!on || e.repeat) return; if (k === 'Escape' || k === 'KeyP') { this.on('pause'); return; } if (!this.en) return; if (k === 'Space' || k === 'Enter') this.on('tap'); const c = this.core;
+    if (/INPUT|TEXTAREA|SELECT/.test(e.target?.tagName || '')) return; const k = e.code, m = this.hud.mode; if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(k)) e.preventDefault(); this.keys[k] = on; if (!on || e.repeat) return; if (k === 'Escape' || k === 'KeyP') { this.on('pause'); return; } if (!this.en) return; if (k === 'KeyV') { this.on('view'); return; } if (k === 'Space' || k === 'Enter') this.on('tap'); const c = this.core;
     if (m === 'bat') { if (k === 'Space' || k === 'KeyJ') c.swing('n'); if (k === 'KeyX' || k === 'KeyK') c.swing('p'); if (k === 'KeyC' || k === 'KeyL') c.swing('c'); if (k === 'KeyB') this.bunt(); }
     if (m === 'bat' || m === 'watch') { const i = ['KeyQ', 'KeyW', 'KeyE'].indexOf(k); if (i >= 0 && this.hud.root.querySelector(`[data-h="steal"][data-v="${i + 1}"]`)) this.btn('steal', i + 1); }
     if (m === 'base' && (k === 'Space' || k === 'KeyW' || k === 'KeyQ' || k === 'KeyE')) { const q = this.hud.root.querySelector('[data-h="steal"]'); if (q) this.btn('steal', q.dataset.v); }
@@ -42,7 +42,7 @@ export class Controls {
   update(dt) {
     const c = this.core, K = this.keys, m = this.hud.mode; let x = 0, y = 0;
     if (m === 'field') { x = (K.KeyD ? 1 : 0) - (K.KeyA ? 1 : 0); y = (K.KeyW ? 1 : 0) - (K.KeyS ? 1 : 0); if (this.joy) { x = this.joy.dx || 0; y = -(this.joy.dy || 0); } const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; } const w = this.view.yaw ?? Math.PI, s = Math.sin(w), q = Math.cos(w); c.mv.x = s * y - q * x; c.mv.z = q * y + s * x; return; }
-    c.mv.x = c.mv.z = 0; if (m === 'bat' || m === 'pitch' || m === 'callp') { x = (K.ArrowRight ? 1 : 0) - (K.ArrowLeft ? 1 : 0); y = (K.ArrowUp ? 1 : 0) - (K.ArrowDown ? 1 : 0); if (x || y) { const p = this.cur(), f = this.view.cam.position.z > 0 ? 1 : -1; this.setAim(p.x + x * f * 1.15 * dt, clamp(p.y + y * 1.15 * dt, 0, 2)); } }
+    c.mv.x = c.mv.z = 0; if (m === 'bat' || m === 'pitch' || m === 'callp') { x = (K.ArrowRight ? 1 : 0) - (K.ArrowLeft ? 1 : 0); y = (K.ArrowUp ? 1 : 0) - (K.ArrowDown ? 1 : 0); if (x || y) { const p = this.cur(), f = this.view.vside(); this.setAim(p.x + x * f * 1.15 * dt, clamp(p.y + y * 1.15 * dt, 0, 2)); } }
   }
   dispose() { this.off.forEach((f) => f()); }
 }

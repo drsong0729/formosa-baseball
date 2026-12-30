@@ -155,7 +155,7 @@ export function makeSchedule(L) {
       }
     });
   }
-  // 確保 10 座球場每季都會用到
+  // 確保每座球場每季都會用到
   for (const pk of PARKS) if (!L.sched.some((s) => s.park === pk.id)) { const s = rng.pick(L.sched); L.sched.filter((x) => x.h === s.h && Math.abs(x.d - s.d) < 1).forEach((x) => (x.park = pk.id)); }
   L.sched.sort((a, b) => a.d - b.d || a.id - b.id);
   L.day = 0;
@@ -163,7 +163,7 @@ export function makeSchedule(L) {
 function venue(rng, home) {
   const x = rng.next();
   if (x < (home === 0 ? 0.22 : 0.11)) return 6;
-  if (x < (home === 0 ? 0.24 : 0.18)) return rng.pick(home >= 3 ? [7, 9, 8] : [8, 7, 9]);
+  if (x < (home === 0 ? 0.24 : 0.18)) return rng.pick(home >= 3 ? [7, 9, 10, 8] : [8, 7, 10, 9]);
   return TEAMS[home].home;
 }
 export const dateOf = (L, d = L.day) => { const x = new Date(L.year, 2, 27); x.setDate(x.getDate() + d); return x; };

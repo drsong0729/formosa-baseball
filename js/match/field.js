@@ -29,7 +29,7 @@ export class Field {
     const { LF, CF, RF } = park, g = park.roof === 'dome' ? 5 : park.id === 7 ? 1.5 : 2.6;
     this.pts = [[-45, LF], [-22.5, (LF + CF) / 2 + g], [0, CF], [22.5, (RF + CF) / 2 + g], [45, RF]];
     this.wall = park.wall;
-    const f = { 0: 1.12, 1: 0.86, 2: 1.02, 3: 0.96, 4: 1.0, 5: 1.05, 6: 1.05, 7: 1.15, 8: 1.05, 9: 1.05 }[park.id] || 1;
+    const f = { 0: 1.12, 1: 0.86, 2: 1.02, 3: 0.96, 4: 1.0, 5: 1.05, 6: 1.05, 7: 1.15, 8: 1.05, 9: 1.05, 10: 1.02 }[park.id] || 1;
     this.fs = f; this.back = 16.6 * f;
     this.side = this._side(f);
     this.friction = park.turf === 'art' || park.turf === 'dome' ? 0.78 : 1;

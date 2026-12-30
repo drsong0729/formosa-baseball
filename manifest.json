@@ -2,7 +2,7 @@
  "id": "./",
  "name": "全島開打！",
  "short_name": "全島開打！",
- "description": "3D 棒球遊戲：六支原創球隊、十座臺灣球場、球員生涯與球團經營。",
+ "description": "3D 棒球遊戲：六支原創球隊、十一座臺灣球場、球員生涯與球團經營。",
  "lang": "zh-Hant-TW",
  "start_url": "./index.html?app=1",
  "scope": "./",
