@@ -145,7 +145,13 @@ export class Stadium {
       const S = new THREE.Shape([[-1300, -1300], [1300, -1300], [1300, 1300], [-1300, 1300]].map(([x, y]) => new THREE.Vector2(x, y))); for (const k of ['R', 'L']) S.holes.push(new THREE.Path(this.dug[k].hole.map((q) => new THREE.Vector2(q[0], -(q[2] + 50))))); const g = new THREE.ShapeGeometry(S); g.rotateX(-Math.PI / 2); g.translate(0, 0, -50); const m = this.gnd; m.geometry.dispose(); m.geometry = g; }
     // 外野客隊應援區（無外野座位的球場則設在三壘側看台尾端）
     if (this.ofP) { const Q = this.ofP[1], p = Q[Math.round(Q.length * 0.52)]; this.stage.A = { x: p.x + p.nx * 1.5, y: this.park.wall - 0.1, z: p.z + p.nz * 1.5, ry: Math.atan2(-p.nx, -p.nz), p }; } else { const Q = this.lowP, p = Q[Math.round(Q.length * 0.2)]; this.stage.A = { x: p.x + p.nx * 1.7, y: 0.95, z: p.z + p.nz * 1.7, ry: Math.atan2(-p.nx, -p.nz), p }; }
-    const p = this.stage.A.p; V.box(this.stage.A.x, this.stage.A.y - 0.12, this.stage.A.z, 9, 0.24, 2.3, TEAMS[this.away].c1, Math.atan2(p.nx, p.nz)); this.stage.A.y += 0.0;
+    const p = this.stage.A.p; V.box(this.stage.A.x, this.stage.A.y - 0.12, this.stage.A.z, 11.8, 0.24, 2.3, TEAMS[this.away].c1, Math.atan2(p.nx, p.nz));
+    for (const k of ['R', 'L', 'A']) { const s = this.stage[k]; s.foot = (x, row, sc) => this.foot(s, x, row, sc); s.bk = k === 'A' ? 4.4 : 5.2; }
+  }
+  // 應援台後方第 row 排、往旁邊 x 的位置：回傳應援團座標裡的腳踩點與面向，跟著看台的弧度與階高
+  foot(s, x, row, sc = 1) {
+    const S = this.stands.find((q) => q.zone !== 'up' && q.P.includes(s.p)); if (!S) return [x, 0, -1.2, 0]; const P = S.P, r = Math.min(row, S.rows - 1), o = S.o0 + (r + 0.5) * RD, ux = Math.cos(s.ry), uz = -Math.sin(s.ry), i0 = P.indexOf(s.p), n = P.length - 1, at = (t) => { const j = clamp(Math.floor(t), 0, n - 1), f = clamp(t, 0, n) - j, a = P[j], b = P[j + 1], nx = lerp(a.nx, b.nx, f), nz = lerp(a.nz, b.nz, f); return [lerp(a.x, b.x, f) + nx * o, lerp(a.z, b.z, f) + nz * o, nx, nz]; }, pr = (q) => (q[0] - s.x) * ux + (q[1] - s.z) * uz, d = pr(at(Math.min(n, i0 + 1))) > pr(at(i0)) ? 1 : -1, want = x * sc;
+    let t = i0; for (let i = 0; i < 400; i++) { const e = want - pr(at(t)); if (Math.abs(e) < 0.02) break; t = clamp(t + (d * clamp(e, -1, 1)) / 1.6, 0, n); } const [wx, wz, nx, nz] = at(t), dx = wx - s.x, dz = wz - s.z, a = Math.atan2(-nx, -nz) - s.ry; return [(dx * ux + dz * uz) / sc, (S.y0 + r * S.rise - s.y) / sc, (dx * Math.sin(s.ry) + dz * Math.cos(s.ry)) / sc, Math.atan2(Math.sin(a), Math.cos(a))];
   }
   towers(V) {
     this.lamps = []; const lampG = [], add = (x, z, h, w, hh, face) => { V.rod([x, 0, z], [x, h, z], 0.55, '#B9C0C5', 8); V.rod([x, h * 0.5, z], [x, h, z], 0.4, '#C7CDD1', 8); const c = Math.cos(face), s = Math.sin(face); V.box(x, h, z, w, hh, 0.5, '#8E979D', face); lampG.push([x + s * 0.4, h, z + c * 0.4, w, hh, face]); this.lamps.push([x, h, z]); };
