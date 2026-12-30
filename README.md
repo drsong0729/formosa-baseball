@@ -47,6 +47,10 @@ python3 -m http.server 8000
 - 界外球與全壘打的落點用球場的三角面計算，會落在真正的座位上；打到本壘後方護網就垂直掉到場內（`js/match/hit.js`、`js/view/stray.js`）。界外與全壘打的判定不受影響；沒有畫面的模擬不做這段計算。
 - 觀戰坐在觀眾席時可能被球打到：紅色畫面、病房醒來（`js/view/ward.js`），剩下的比賽用模擬跑完後進結算。每顆飛進看台的界外球有 2%、外野座位每支全壘打有 30% 的機率飛向玩家（`MatchCore.toViewer`）。
 
+## 地圖資料
+
+臺北大巨蛋的輪廓、道路與園區位置依 OpenStreetMap 重畫（© OpenStreetMap 貢獻者，ODbL），資料在 `js/view/sites.js`。
+
 ## 省電
 
 設定的「省電」有三段（`js/ui/power.js`、`js/ui/match.js` 的 `fps()`）：

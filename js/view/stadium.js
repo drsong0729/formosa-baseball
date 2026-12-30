@@ -19,7 +19,7 @@ const SPEC = {
   3: { low: [19, 0.04, 0.96], up: [14, 0.16, 0.84], of: 13, board: [10, 20, 15], tow: [[-28, 22], [28, 22]] },
   4: { low: [21, 0.0, 1.0], up: [15, 0.13, 0.87], of: 9, board: [0, 13, 13], tow: [[-34, 14], [34, 14], [-14, 14], [14, 14]], bowl: 1 },
   5: { low: [19, 0.03, 0.97], up: [12, 0.17, 0.83], of: 12, board: [-9, 19, 15], tow: [[-25, 20], [25, 20], [-55, 24], [55, 24]] },
-  6: { low: [22, 0.0, 1.0], up: [15, 0.0, 1.0], of: 17, board: [0, 21, 33], tow: [], bowl: 1 },
+  6: { low: [22, 0.0, 1.0], up: [15, 0.0, 1.0], of: 17, board: [0, 12, 33], tow: [], bowl: 1 },
   7: { low: [16, 0.05, 0.95], up: null, of: 7, board: [2, 13, 12], tow: [[-26, 13], [26, 13], [-54, 16], [54, 16]] },
   8: { low: [15, 0.12, 0.88], up: null, of: 0, board: [6, 7, 10], tow: [[-26, 12], [26, 12], [-54, 14], [54, 14]] },
   9: { low: [16, 0.09, 0.91], up: null, of: 7, board: [-20, 14, 12], tow: [[-26, 12], [26, 12], [-54, 15], [54, 15]] },
@@ -98,7 +98,7 @@ export class Stadium {
   standsOF(V) {
     const pk = this.park, F = this.fpath, n = F.length - 1, full = this.sp.bowl, g = full ? 0.055 : 0.075, rows = this.sp.of, y0 = pk.wall + 0.7, o0 = 2.6; this.ofP = [];
     for (const [a, b, zone] of [[full ? 0.0 : 0.03, 0.5 - g, 'ofR'], [0.5 + g, full ? 1 : 0.97, 'ofL']]) { const P = F.slice(Math.round(a * n), Math.round(b * n) + 1); this.ofP.push(P); const T = this.stand(V, P, { rows, o0, y0, rise: RL + 0.04, seat: pk.ofs || [pk.seat[1], pk.seat[0]], byRow: !!pk.ofr, zone, front: 0.9 }); this.wallBand(V, P, T.oT + 0.4, 0, T.yT + 1.2, pk.facade, { inner: true }); this.facade(V, P, T.oT + 0.4, T.yT + 1.2); for (const j of [0, P.length - 1]) this.endCap(V, P[j], o0, T.oT + 0.4, 0, T.yT + 1.2, pk.facade); this.OT = T; for (let j = 0; j < P.length - 1; j++) V.quad(off(P[j + 1], 0.2, y0 - 0.9), off(P[j], 0.2, y0 - 0.9), off(P[j], o0, y0 - 0.9), off(P[j + 1], o0, y0 - 0.9), '#8D9499'); }
-    if (this.park.id === 6) { const T = this.stand(V, F, { rows: 9, o0: this.OT.oT + 0.8, y0: this.OT.yT + 5.2, rise: RU, seat: [pk.seat[2]], zone: 'up', front: 1.4 }); this.wallBand(V, F, T.oT + 0.3, 0, T.yT + 1.5, '#8C949D', {}); }
+    if (this.park.id === 6) { const T = this.stand(V, F, { rows: 9, o0: this.OT.oT + 0.8, y0: this.OT.yT + 5.2, rise: RU, seat: [pk.seat[2]], zone: 'up', front: 1.4 }); this.wallBand(V, F, T.oT + 0.3, 0, T.yT + 1.5, '#8C949D', {}); this.corners(V, T); }
   }
   berm(V) { // 外野草坡
     const F = this.fpath, c = this.park.id === 0 ? '#5E9A44' : '#6BA24A'; for (let j = 0; j < F.length - 1; j++) { const p = F[j], q = F[j + 1]; V.quad(off(q, 0.4, 1.2), off(p, 0.4, 1.2), off(p, 9, 3.4), off(q, 9, 3.4), c); V.quad(off(q, 9, 3.4), off(p, 9, 3.4), off(p, 15, 0), off(q, 15, 0), shade(c, 0.85)); }
@@ -127,12 +127,25 @@ export class Stadium {
     }
     if (kind === 'dome') this.domeShell();
   }
+  // 大巨蛋：左右外野角落補上看台，讓內外野看台連成一圈；外圍一圈牆接到屋頂
+  corners(V, U) {
+    const A = this.path, F = this.fpath, O = this.OT, pk = this.park, fan = (p, q, n) => Array.from({ length: n + 1 }, (_, i) => { const t = i / n, a = Math.atan2(p.nx, p.nz), d = Math.atan2(Math.sin(Math.atan2(q.nx, q.nz) - a), Math.cos(Math.atan2(q.nx, q.nz) - a)), r = a + d * t; return { x: lerp(p.x, q.x, t), z: lerp(p.z, q.z, t), nx: Math.sin(r), nz: Math.cos(r), s: 1.5 * (i + 1), i: p.i }; });
+    const n = 12, R = fan(A[A.length - 1], F[0], n), L = fan(F[F.length - 1], A[0], n), oI = this.U.oT + 1.3, oO = U.oT + 1.1; this.ring = []; const add = (p, o) => this.ring.push([p.x + p.nx * o, p.z + p.nz * o]);
+    for (const [P, zone] of [[R, 'ofR'], [L, 'ofL']]) { this.stand(V, P, { rows: this.sp.of, o0: 2.6, y0: O.y0, rise: RL + 0.04, seat: pk.ofs || [pk.seat[1], pk.seat[0]], zone, front: 0.9 }); this.stand(V, P, { rows: 9, o0: U.o0, y0: U.y0, rise: RU, seat: [pk.seat[2]], zone: 'up', front: 1.4 }); for (let j = 0; j < n; j++) { V.quad(off(P[j + 1], 0, O.y0 - 0.9), off(P[j], 0, O.y0 - 0.9), off(P[j], 2.6, O.y0 - 0.9), off(P[j + 1], 2.6, O.y0 - 0.9), '#8D9499'); V.quad(off(P[j], U.o0, U.y0 - 1.4), off(P[j + 1], U.o0, U.y0 - 1.4), off(P[j + 1], U.oT, U.y0 - 1.4), off(P[j], U.oT, U.y0 - 1.4), '#7C848B'); } }
+    A.forEach((p) => add(p, oI)); R.slice(1, -1).forEach((p, i) => add(p, lerp(oI, oO, (i + 1) / n))); F.forEach((p) => add(p, oO)); L.slice(1, -1).forEach((p, i) => add(p, lerp(oO, oI, (i + 1) / n)));
+    const W = this.ring, m = W.length, H = [[0, 20, '#4A5057'], [20, 22.4, '#8E969E'], [22.4, 26.6, '#3B4148'], [26.6, this.rimY(), '#A3AAB0']]; for (let i = 0; i < m; i++) { const a = W[i], b = W[(i + 1) % m]; for (const [y0, y1, c] of H) V.quad2([a[0], y0, a[1]], [b[0], y0, b[1]], [b[0], y1, b[1]], [a[0], y1, a[1]], c); if (i % 5 < 3) { const f = ([x, z]) => { const l = Math.hypot(x, z + 49), k = 1 - 0.5 / l; return [x * k, (z + 49) * k - 49]; }, c = f(a), d = f(b); this.VG.quad2([c[0], 23.2, c[1]], [d[0], 23.2, d[1]], [d[0], 25.4, d[1]], [c[0], 25.4, c[1]], '#FFE9C4'); } }
+  }
+  rimY() { return 28; }
+  // 屋頂內側某一點：t 0 邊緣、1 正中央
+  roofAt(i, t) { const W = this.ring, [x, z] = W[i % W.length]; return [lerp(x, 0, t), this.rimY() + 36 * Math.pow(1 - Math.pow(1 - t, 2.1), 0.72), lerp(z, -49, t)]; }
   domeShell() {
-    const g = new THREE.SphereGeometry(1, 72, 28, 0, Math.PI * 2, 0, Math.PI * 0.5), m = new THREE.ShaderMaterial({ side: THREE.BackSide, uniforms: { t: { value: 0 } }, vertexShader: 'varying vec3 p; void main(){p=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: `varying vec3 p; float ln(float v,float w){float f=abs(fract(v)-.5); float a=fwidth(v); return 1.-smoothstep(w,w+a*1.5,.5-f);} void main(){ vec2 q=p.xz*13.; float a=ln(q.x+q.y*.28,.035), b=ln(q.y-q.x*.28,.035), c=ln((q.x-q.y)*.7,.02)*.6; float g=max(max(a,b),c); vec3 base=mix(vec3(.10,.115,.135),vec3(.045,.05,.06),smoothstep(.1,.95,p.y)); vec3 col=mix(base,vec3(.36,.39,.42),g*.8); float low=smoothstep(.34,.30,p.y); col=mix(col,vec3(.60,.62,.62)*(.82+.18*p.y*3.),low); float ring=smoothstep(.03,.0,abs(p.y-.345)); float dots=step(.62,fract(atan(p.x,p.z)*22.)); col=mix(col,vec3(1.5),ring*dots); gl_FragColor=vec4(col,1.);
+    const N = this.ring.length, M = 18, p = [], w = [], ix = []; for (let j = 0; j <= M; j++) { const t = Math.pow(j / M, 1.3); for (let i = 0; i <= N; i++) { const [x, y, z] = this.roofAt(i, t), a = Math.atan2(x, z + 49), r = 1 - t; p.push(x, y, z); w.push(Math.sin(a) * r, 0.36 + 0.64 * Math.sqrt(Math.max(0, 1 - r * r)), Math.cos(a) * r); if (i && j) { const k = j * (N + 1) + i; ix.push(k - N - 2, k - 1, k - N - 1, k - N - 1, k - 1, k); } } }
+    for (let i = 0; i <= N; i++) { const k = M * (N + 1) + i; w[k * 3] = 0; w[k * 3 + 2] = 0; } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('q', new THREE.Float32BufferAttribute(w, 3)); g.setIndex(ix); g.computeBoundingSphere();
+    const m = new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: { t: { value: 0 } }, vertexShader: 'attribute vec3 q; varying vec3 p; void main(){p=q; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: `varying vec3 p; float ln(float v,float w){float f=abs(fract(v)-.5); float a=fwidth(v); return 1.-smoothstep(w,w+a*1.5,.5-f);} void main(){ vec2 q=p.xz*13.; float a=ln(q.x+q.y*.28,.035), b=ln(q.y-q.x*.28,.035), c=ln((q.x-q.y)*.7,.02)*.6; float g=max(max(a,b),c); vec3 base=mix(vec3(.10,.115,.135),vec3(.045,.05,.06),smoothstep(.1,.95,p.y)); vec3 col=mix(base,vec3(.36,.39,.42),g*.8); float low=smoothstep(.34,.30,p.y); col=mix(col,vec3(.60,.62,.62)*(.82+.18*p.y*3.),low); float ring=smoothstep(.03,.0,abs(p.y-.345)); float dots=step(.62,fract(atan(p.x,p.z)*22.)); col=mix(col,vec3(1.5),ring*dots); gl_FragColor=vec4(col,1.);
 #include <colorspace_fragment>
 }` });
-    const d = new THREE.Mesh(g, m); d.scale.set(158, 66, 166); d.position.set(0, 6, -52); this.g.add(d);
-    const lamp = new THREE.MeshBasicMaterial({ color: '#ffffff', fog: false }), im = new THREE.InstancedMesh(new THREE.BoxGeometry(3.4, 0.5, 1.2), lamp, 72), M = new THREE.Matrix4(); for (let i = 0; i < 72; i++) { const a = (i / 72) * Math.PI * 2; M.makeRotationY(-a); M.setPosition(Math.cos(a) * 126, 44, -52 + Math.sin(a) * 134); im.setMatrixAt(i, M); } this.g.add(im);
+    this.g.add(new THREE.Mesh(g, m));
+    const lamp = new THREE.MeshBasicMaterial({ color: '#ffffff', fog: false }), im = new THREE.InstancedMesh(new THREE.BoxGeometry(3.4, 0.5, 1.2), lamp, 108), M4 = new THREE.Matrix4(); let k = 0; for (const [n, t] of [[64, 0.2], [44, 0.42]]) for (let i = 0; i < n; i++) { const [x, y, z] = this.roofAt(Math.round((i / n) * N), t); M4.makeRotationY(Math.atan2(x, z + 49)); M4.setPosition(x, y - 1.4, z); im.setMatrixAt(k++, M4); } this.g.add(im);
   }
   // ── 休息室與應援舞台 ──────────────────────────
   dugAt(sg) { const P = this.path, n = P.length - 1; let b = 0, bd = 1e9; const c = Math.SQRT1_2, s = 21, o = 15 * this.field.fs, tx = sg * (s * c + o * c), tz = -s * c + o * c; P.forEach((p, i) => { const d = Math.hypot(p.x - tx, p.z - tz); if (d < bd) { bd = d; b = i; } }); return clamp(b, 5, n - 5); }
