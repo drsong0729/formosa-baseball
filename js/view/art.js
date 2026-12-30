@@ -75,30 +75,32 @@ export function paintAtlas(o) {
 // 臉：0 平常 1 開心 2 專注 3 閉眼／懊惱
 function drawFace(g, X, Y, W, H, L, ex, skin, sk2, hair, kind) {
   g.save(); g.beginPath(); g.rect(X, Y, W, H); g.clip(); g.fillStyle = skin; g.fillRect(X, Y, W, H); g.translate(X + W / 2, Y + H / 2);
-  const fem = kind === 'cheer';
+  const fem = kind === 'cheer'; if (ex === 3 && L.worry) ex = 4; // 教練：眉頭緊鎖
   g.fillStyle = mix(skin, '#F0705A', fem ? 0.38 : 0.26); for (const s of [-1, 1]) { g.beginPath(); g.ellipse(s * 50, 27, 15, 9.5, 0, 0, 7); g.fill(); }
   const ex2 = 31, ey = 3, dk = '#1B1417', irisC = ['#3A2418', '#2B1C16', '#4A2E1C', '#1F2A3A', '#2A1C14', '#45321E'][L.eye % 6];
   for (const s of [-1, 1]) {
     g.save(); g.translate(s * ex2, ey);
     if (ex === 1 || (ex === 3 && !fem)) { g.strokeStyle = dk; g.lineWidth = 6.5; g.lineCap = 'round'; g.beginPath(); if (ex === 1) g.arc(0, 6, 12.5, Math.PI * 1.12, Math.PI * 1.88); else { g.moveTo(-12, s * -4); g.lineTo(12, s * 4); } g.stroke(); g.restore(); continue; }
     if (ex === 3) { g.strokeStyle = dk; g.lineWidth = 6; g.lineCap = 'round'; g.beginPath(); g.arc(0, -3, 12, 0.2, Math.PI - 0.2); g.stroke(); g.restore(); continue; }
-    const v = L.eye % 6, w = [12, 13.5, 11, 14, 12.5, 11][v] + (fem ? 2.5 : 0), h = [16.5, 14, 13, 17, 12, 17.5][v] + (fem ? 3 : 0) - (ex === 2 ? 3 : 0);
+    const v = L.eye % 6, w = [12, 13.5, 11, 14, 12.5, 11][v] + (fem ? 2.5 : 0), h = [16.5, 14, 13, 17, 12, 17.5][v] + (fem ? 3 : 0) - (ex === 2 ? 3 : ex === 4 ? 4 : 0);
     g.fillStyle = '#FFFFFF'; g.beginPath(); g.ellipse(0, 0, w, h, 0, 0, 7); g.fill();
     g.fillStyle = irisC; g.beginPath(); g.ellipse(-s * 1, 1, w * 0.72, h * 0.8, 0, 0, 7); g.fill(); g.fillStyle = '#0E0B0C'; g.beginPath(); g.ellipse(-s * 1, 1.5, w * 0.42, h * 0.5, 0, 0, 7); g.fill();
     g.fillStyle = '#FFFFFF'; g.beginPath(); g.ellipse(-s * 1 + 3.8, -h * 0.34, 3.7, 4.4, 0, 0, 7); g.fill(); g.beginPath(); g.arc(-s * 1 - 3.6, h * 0.36, 1.9, 0, 7); g.fill();
-    g.strokeStyle = dk; g.lineCap = 'round'; g.lineWidth = fem ? 5.2 : 4.6; g.beginPath(); const tilt = [0, -2, 3, 0, 4, -1][v] + (ex === 2 ? 5 : 0); g.moveTo(-w - 1, -h * 0.42 + (s > 0 ? tilt : -tilt * 0.3)); g.quadraticCurveTo(0, -h - 3, w + 1, -h * 0.42 + (s > 0 ? -tilt * 0.3 : tilt)); g.stroke();
+    g.strokeStyle = dk; g.lineCap = 'round'; g.lineWidth = fem ? 5.2 : 4.6; g.beginPath(); const tilt = [0, -2, 3, 0, 4, -1][v] + (ex === 2 ? 5 : ex === 4 ? 7 : 0); g.moveTo(-w - 1, -h * 0.42 + (s > 0 ? tilt : -tilt * 0.3)); g.quadraticCurveTo(0, -h - 3, w + 1, -h * 0.42 + (s > 0 ? -tilt * 0.3 : tilt)); g.stroke();
     if (fem) { g.lineWidth = 3.4; g.beginPath(); g.moveTo(s * w, -h * 0.4); g.lineTo(s * (w + 7), -h * 0.74); g.stroke(); }
     g.restore();
   }
   // 眉
   g.strokeStyle = mix(hair, '#1B1417', 0.35); g.lineCap = 'round'; const bw = fem ? 4 : [8.5, 6.5, 10.5, 7.5][L.brow % 4];
-  for (const s of [-1, 1]) { const dy = ex === 2 ? 7 : ex === 1 ? -5 : ex === 3 ? -1 : 0, a = ex === 2 ? 7 : ex === 3 ? -6 : [1, -1, 3, 0][L.brow % 4]; g.lineWidth = bw; g.beginPath(); g.moveTo(s * 18, -25 + dy + a); g.quadraticCurveTo(s * 32, -32 + dy, s * 47, -24 + dy - a * 0.5); g.stroke(); }
+  for (const s of [-1, 1]) { const dy = ex === 4 ? 9 : ex === 2 ? 7 : ex === 1 ? -5 : ex === 3 ? -1 : 0, a = ex === 4 ? 13 : ex === 2 ? 7 : ex === 3 ? -6 : [1, -1, 3, 0][L.brow % 4]; g.lineWidth = bw; g.beginPath(); g.moveTo(s * 18, -25 + dy + a); g.quadraticCurveTo(s * 32, -32 + dy, s * 47, -24 + dy - a * 0.5); g.stroke(); }
+  if (ex === 4) { g.lineWidth = 3; g.globalAlpha = 0.75; for (const s of [-1, 1]) { g.beginPath(); g.moveTo(s * 6, -30); g.quadraticCurveTo(s * 3.5, -22, s * 5, -13); g.stroke(); } for (const y of [-47, -56]) { g.beginPath(); g.moveTo(-20, y); g.quadraticCurveTo(0, y - 5, 20, y); g.stroke(); } g.globalAlpha = 1; }
   // 鼻影
   g.fillStyle = sk2; g.beginPath(); g.ellipse(0, 24, 6, 3.4, 0, 0, 7); g.fill();
   // 嘴
   g.strokeStyle = '#7A2F2A'; g.lineWidth = 4.6; const my = 44;
   if (ex === 1) { g.fillStyle = '#8E2B2B'; g.beginPath(); g.moveTo(-20, my - 5); g.quadraticCurveTo(0, my - 1, 20, my - 5); g.quadraticCurveTo(15, my + 20, 0, my + 20); g.quadraticCurveTo(-15, my + 20, -20, my - 5); g.fill(); g.fillStyle = '#FFFFFF'; g.beginPath(); g.moveTo(-17, my - 4); g.quadraticCurveTo(0, my, 17, my - 4); g.lineTo(14, my + 4); g.quadraticCurveTo(0, my + 7, -14, my + 4); g.fill(); g.fillStyle = '#E8736B'; g.beginPath(); g.ellipse(0, my + 16, 8, 4.4, 0, 0, 7); g.fill(); }
   else if (ex === 2) { g.beginPath(); g.moveTo(-11, my + 1); g.lineTo(11, my - 1); g.stroke(); }
+  else if (ex === 4) { g.lineWidth = 5; g.beginPath(); g.arc(0, my + 15, 17, Math.PI * 1.22, Math.PI * 1.78); g.stroke(); }
   else if (ex === 3) { g.beginPath(); g.arc(0, my + 9, 10, Math.PI * 1.2, Math.PI * 1.8); g.stroke(); }
   else { const m = L.mouth % 5; g.beginPath(); if (fem || m === 0) { g.arc(0, my - 10, 13, 0.5, Math.PI - 0.5); } else if (m === 1) { g.moveTo(-10, my); g.lineTo(10, my); } else if (m === 2) { g.moveTo(-11, my + 1); g.quadraticCurveTo(2, my + 6, 13, my - 4); } else if (m === 3) { g.arc(0, my - 6, 9, 0.35, Math.PI - 0.35); } else { g.moveTo(-9, my + 2); g.quadraticCurveTo(0, my - 3, 9, my + 2); } g.stroke(); }
   // 鬍子

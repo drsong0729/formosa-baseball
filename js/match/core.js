@@ -301,8 +301,10 @@ export class MatchCore {
   doSwing(kind, te, dx, dy, tS, user = false, force = null) {
     const e = this.pitch, res = force || this.contact(kind, te, dx, dy, e, this.get(this.bat.pid)), on = res.k === 'fair' || res.k === 'foul' || res.k === 'tip';
     // 打到球：揮棒時機早晚換算成擊球點深淺，球到那一點時棒頭剛好在那裡；揮空：球棒照實際時機通過
-    const tHit = e.tc + (on ? clamp(te * 0.32, -0.0125, 0.004) : clamp(te, -0.07, 0.05)), hp = this.pitchPos(e, (tHit - e.t0) / e.T), miss = Math.abs(dy) < 0.09 ? (dy < 0 ? -0.09 : 0.09) : clamp(dy, -0.32, 0.32);
-    this.sw = { kind, te, dx, dy, tS, tHit, user }; this.bat.act = 'swing'; this.bat.at = tS; this.bat.kind = kind; this.bat.hit = on ? hp : [e.x - clamp(dx, -0.2, 0.2), clamp(e.y - miss, 0.25, 1.6), PLATE_Z - 0.3]; this.bat.th = Math.max(0.05, tHit - tS);
+    const tHit = e.tc + (on ? clamp(te * 0.32, -0.0125, 0.004) : clamp(te, -0.07, 0.05)), hp = this.pitchPos(e, (tHit - e.t0) / e.T);
+    // 揮空：棒身與球要看得出錯開。時機差得少就要差高低，低球從上面揮過、高球從下面揮過
+    const gap = lerp(0.2, 0.11, clamp((Math.abs(te) - 0.03) / 0.04, 0, 1)); let up = dy < 0; if (!up && e.y - gap < 0.36) up = true; if (up && e.y + gap > 1.62) up = false; const miss = (up ? -1 : 1) * clamp(Math.abs(dy), gap, 0.32); if (res.k === 'tip') hp[1] += up ? 0.064 : -0.064; /* 擦棒：只擦到棒身邊緣 */
+    this.sw = { kind, te, dx, dy, tS, tHit, user }; this.bat.act = 'swing'; this.bat.at = tS; this.bat.kind = kind; this.bat.hit = on ? hp : [e.x - clamp(dx, -0.2, 0.2), clamp(e.y - miss, 0.25, 1.6), PLATE_Z - 0.3]; this.bat.th = Math.max(0.05, tHit - tS); this.bat.sep = res.k === 'miss' ? { up, e, at: (t) => this.pitchPos(e, (t - e.t0) / e.T) } : null;
     this.sw.res = res; this.emit('swing', { kind, te, th: this.bat.th, res: res.k, user, dx, dy, side: this.bat.side, x: e.x, ms: (te / (user ? this.dv.te : 1)) * 1000 });
   }
   aiSwing(e) {
@@ -329,7 +331,9 @@ export class MatchCore {
     const rng = this.rng, c = b.r.con / 99, pw = b.r.pow / 99, m = this.bat.m, tp = this.gs ? tired(this.get(this.gs.pitcher()), this.gs.pitches()) : 0;
     const zi = isOwn(b) ? -1 : zoneAt(e.x, e.y, 0.06), ht = zi < 0 ? 0 : tendOf(b)[zi]; // 天生熱區打得比較準
     const kx = (kind === 'p' ? 0.9 : kind === 'c' ? 1.12 : 1) * (1.012 + 0.075 * ht), rx = (0.142 + 0.08 * c) * kx, ry = (0.062 + 0.036 * c) * kx, tw = (0.041 + 0.019 * c) * kx;
-    const d2 = (dx / rx) ** 2 + (dy / ry) ** 2 + (te / tw) ** 2, d = Math.sqrt(d2);
+    let d2 = (dx / rx) ** 2 + (dy / ry) ** 2 + (te / tw) ** 2;
+    // 球棒真的掃到球：高低差在棒身加球的半徑內、時間差在球還沒離開棒子的掃過範圍、左右在握把到棒頭之間，就一定算碰到
+    const out = -dx * m, touch = Math.abs(dy) < 0.078 && Math.abs(te) < 0.025 && out < 0.17 && out > -0.52; if (touch && d2 > 1.69) d2 = 1.69; const d = Math.sqrt(d2);
     if (d > 1.55) return { k: 'miss', d };
     if (d > 1.44) return { k: 'tip', d };
     const q = clamp(1 - d2 / 2.35, 0, 1);
@@ -356,7 +360,7 @@ export class MatchCore {
     if (this.preSw) { const k = this.preSw; this.preSw = null; this.swing(k); }
     if (!this.sw && this.plan && this.t >= this.plan.tS) { const p = this.plan; this.plan = null; this.doSwing(p.kind, p.te, p.dx, p.dy, p.tS, false, p.force); }
     if (!this.takeDone) {
-      if (this.bunt && s >= BS && !this.sw) { const r = this.buntContact(e, this.get(this.bat.pid)); this.takeDone = true; if (r.k === 'fair' || r.k === 'foul') return this.hitBall(r); if (r.k === 'miss') { this.sw = { kind: 'b', res: r }; } }
+      if (this.bunt && s >= BS && !this.sw) { const r = this.buntContact(e, this.get(this.bat.pid)); this.takeDone = true; if (r.k === 'fair' || r.k === 'foul') return this.hitBall(r); if (r.k === 'miss') { this.sw = { kind: 'b', res: r }; this.bat.by = e.y + (e.y > 0.85 ? -0.19 : 0.19); } }
       if (this.sw && this.t >= this.sw.tHit) { const r = this.sw.res; if (r.k === 'fair' || r.k === 'foul') { this.takeDone = true; this.plan = null; return this.hitBall(r); } }
       // 觸身
       if (s >= 0.97 && !this.hbpChk) {
@@ -538,7 +542,7 @@ export class MatchCore {
     if (P.kind === 'bip' || P.kind === 'loose') this.tryCatch();
     if (this.state !== 'inplay') return;
     // 跑者
-    if (((this.t * 120) | 0) % 8 === 0) for (const r of this.runners) if (!r.out && !r.done) this.decide(r);
+    if (((this.t * 120) | 0) % 8 === 0) for (const r of this.runners) if (!r.out && !r.done) this.isMine(r) ? this.steady(r) : this.decide(r);
     for (const r of this.runners) if (!r.out && !r.done) { if (r.delay > 0) { r.delay -= dt; continue; } this.runTo(r, r.goal, dt); }
     this.checkOuts(); if (this.state !== 'inplay') return; this.annRuns();
     this.ballHolderAI(); if (this.state !== 'inplay') return;
@@ -594,6 +598,23 @@ export class MatchCore {
     if (B.mode === 'throw') { const left = Math.max(0, B.t0 + B.T - this.t); if (P.thrB === b) return left; return left + 0.5 + this.thrT({ arm: 60, x: B.b[0], z: B.b[2] }, b); }
     const c = P.chase; if (c && c.ic) return Math.max(0, B.t0 + c.ic.t - this.t) + this.xfer(c) + this.thrT(c, b, [c.ic.x, c.ic.z]);
     return 6;
+  }
+  // 自己的跑者：自動判斷已經決定往前衝，就不要因為球的位置一點點變化又改主意；真的危險或要回壘時才改
+  steady(r) {
+    const g0 = r.goal, h0 = r.gh || 0; this.decide(r); if (r.goal === g0) { r.gn = 0; return; } const fwd = r.goal > g0, P = this.play; if (r.mustRe || !P || P.kind !== 'bip' || g0 <= r.u + 0.02) { r.gh = this.t; r.gn = 0; return; }
+    if (!fwd) { r.gn = (r.gn || 0) + 1; const b = Math.ceil(g0 - 1e-3), late = this.tR(r, b) - this.ballEta(b); if (this.t - h0 < 0.9 && late < 0.55 && r.gn < 7) { r.goal = g0; return; } } r.gh = this.t; r.gn = 0;
+  }
+  // 給畫面看的跑壘狀態：每位跑者現在往哪個壘包。順序固定，不會因為有人得分就換位置
+  runView() {
+    const P = this.play; if (this.state !== 'inplay' || !P || P.kind === 'hr') return null; const me = this.myRunner(), all = this.userRun() ? this.runners : this.ctl.mode === 'solo' ? this.runners.filter((r) => r.pid === this.ctl.pid) : []; if (!all.length) return null;
+    const V = (P.rv ||= new Map()), L = []; for (const r of [...all].sort((a, b) => (a.isB ? 9 : a.from) - (b.isB ? 9 : b.from))) {
+      let k = 'on', b = Math.round(r.u); if (r.out) { k = 'out'; } else if (r.done || r.u >= 3.999) { k = 'in'; b = 4; } else if (r.goal > r.u + 0.012) { b = Math.floor(r.u + 1e-3) + 1; b = Math.max(b, Math.floor(r.goal + 1e-3)); k = r.goal % 1 ? 'wait' : 'go'; } else if (r.goal < r.u - 0.012) { k = 'back'; b = Math.ceil(r.goal - 1e-3); }
+      const q = V.get(r) || { k, b, t: -9 }; if (q.k !== k || q.b !== b) { if (q.nk !== k || q.nb !== b) { q.nk = k; q.nb = b; q.nt = this.t; } if (k === 'out' || k === 'in' || q.k === 'wait' || (k === 'go' && b > q.b) || this.t - q.nt > 0.35) { q.k = k; q.b = b; q.t = this.t; } } else q.nk = null; V.set(r, q); L.push({ pid: r.pid, isB: !!r.isB, from: r.from, k: q.k, b: q.b, me: r === me, r });
+    }
+    // 主角：單人模式是自己；整隊時優先看打者，打者停下來才換成還在跑的人
+    let f = L.find((x) => x.pid === P.rvF && x.k !== 'out' && x.k !== 'in'); const want = L.find((x) => x.me) || L.find((x) => x.isB && x.k !== 'out' && x.k !== 'in') || [...L].reverse().find((x) => x.k !== 'out' && x.k !== 'in'); if (!f || (want && want !== f && f.k === 'on' && this.t - (P.rvT || -9) > 0.6)) { f = want || null; P.rvF = f?.pid; P.rvT = this.t; } let nx = null; if (f) { const n = this.nextGoal(f.r); if (n > f.r.goal || f.r.goal % 1) nx = { b: n, lv: 0 }; if (nx) { const m = this.ballEta(n) - this.tR(f.r, n), [x, z] = pathPos(f.r.u); nx.lv = m > 0.35 ? 2 : m > -0.25 ? 1 : 0; nx.d = hypot(this.ball.x - x, this.ball.z - z); } }
+    const N = (P.rvN ||= { b: 0, lv: 0, t: -9 }), nb = nx ? nx.b : 0; if (N.pid !== f?.pid) Object.assign(N, { pid: f?.pid, b: nb, lv: nx?.lv ?? 0, t: this.t }); else if (nb !== N.b) { if (N.cb !== nb) { N.cb = nb; N.ct = this.t; } if (nb > N.b || this.t - N.ct > 0.4) { N.b = nb; N.lv = nx?.lv ?? 0; N.t = this.t; } } else { N.cb = null; if (nx && nx.lv !== N.lv && this.t - N.t > 0.45) { N.lv = nx.lv; N.t = this.t; } }
+    return { L, f, n: N.b ? { b: N.b, lv: N.lv, d: nx?.d ?? 0 } : null };
   }
   decide(r) {
     const P = this.play, gs = this.gs, outs = gs.outs + P.outs.length, rng = this.rng, B = this.ball;

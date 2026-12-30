@@ -131,12 +131,25 @@ function bodyGeo(kind, L) {
 // ── 共用快取 ─────────────────────────────
 const gcache = new Map(); const cached = (k, f) => { if (!gcache.has(k)) gcache.set(k, f()); return gcache.get(k); };
 let grad = null; export function toonRamp() { if (!grad) { const d = new Uint8Array([132, 186, 236, 255]); grad = new THREE.DataTexture(d, 4, 1, THREE.RedFormat); grad.minFilter = grad.magFilter = THREE.NearestFilter; grad.needsUpdate = true; } return grad; }
-export const shared = { rim: { value: 0.35 }, rimC: { value: new THREE.Color('#ffffff') } };
-export function toon(o = {}) {
+export const shared = { rim: { value: 0.35 }, rimC: { value: new THREE.Color('#ffffff') }, clay: { value: new THREE.Color('#A9582F') }, turf: { value: new THREE.Color('#5E6A33') } };
+// 球衣髒污：依站直時的身體位置決定髒在哪裡，動作怎麼變都跟著衣服走
+// a 紅土、b 草皮與泥土；四個分量依序是：胸腹與前臂、膝蓋與大腿前側、右臀到右小腿外側、臀部與腿後側
+export const newSoil = (s = 0) => ({ a: { value: new THREE.Vector4(0, 0, 0, 0) }, b: { value: new THREE.Vector4(0, 0, 0, 0) }, s: { value: (s * 7.31) % 61 } });
+const SOIL = `uniform vec4 uDa, uDb; uniform float uDs; uniform vec3 uDk, uDg; varying vec3 vR;
+float dh(vec3 p){ p=fract(p*vec3(.1031,.1030,.0973)); p+=dot(p,p.yxz+33.33); return fract((p.x+p.y)*p.z); }
+float dn(vec3 p){ vec3 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(mix(dh(i),dh(i+vec3(1,0,0)),f.x),mix(dh(i+vec3(0,1,0)),dh(i+vec3(1,1,0)),f.x),f.y),mix(mix(dh(i+vec3(0,0,1)),dh(i+vec3(1,0,1)),f.x),mix(dh(i+vec3(0,1,1)),dh(i+vec3(1,1,1)),f.x),f.y),f.z); }
+vec2 dk(float a, vec3 q){ float n=dn(q)*.56+dn(q*2.6)*.29+dn(q*7.)*.15, t=.86-a*.62; return vec2(smoothstep(t,t+.2,n)*min(1.,a*3.)*(.62+.3*dn(q*1.7+9.)), smoothstep(t-.24,t+.12,n)*min(1.,a*2.)); }
+vec3 soil(vec3 c){ vec3 p=vR; if(p.y>1.03) return c; float ax=abs(p.x), leg=1.-smoothstep(.54,.62,p.y), arm=smoothstep(.19,.23,ax)*smoothstep(.5,.56,p.y), fr=smoothstep(-.03,.08,p.z), kn=exp(-pow((p.y-.33)/.1,2.)); vec4 w;
+ w.x=max(fr*(1.-leg)*(1.-arm)*smoothstep(1.03,.93,p.y),arm*smoothstep(.92,.76,p.y)*.95); w.y=leg*fr*(.42+.8*kn)*smoothstep(.05,.13,p.y);
+ w.z=smoothstep(-.03,-.13,p.x)*(1.-arm)*max(leg,smoothstep(.8,.64,p.y))*(.45+.6*smoothstep(.1,-.05,p.z)); w.w=smoothstep(.04,-.07,p.z)*(1.-arm)*max(exp(-pow((p.y-.57)/.13,2.)),leg*.62);
+ float e=dn(p*21.+uDs)*.5+.72, a=min(.9,dot(w,uDa)*e), b=min(.9,dot(w,uDb)*e); if(a+b<.02) return c; vec3 q=p*vec3(17.,8.5,17.)+uDs; vec2 k=dk(a,q); c=mix(c,mix(uDk,vec3(.62,.42,.27),.35),k.y*.42); c=mix(c,uDk,k.x); k=dk(b,q+23.7); c=mix(c,uDg*1.25,k.y*.3); return mix(c,uDg,k.x*.86); }
+`;
+export function toon(o = {}, soil = null) {
   const m = new THREE.MeshToonMaterial({ gradientMap: toonRamp(), ...o }); m.onBeforeCompile = (s) => { s.uniforms.uFace = m.userData.uFace || (m.userData.uFace = { value: 0 }); s.uniforms.uRim = shared.rim; s.uniforms.uRimC = shared.rimC; s.uniforms.uFlash = m.userData.uFlash || (m.userData.uFlash = { value: 0 });
     s.vertexShader = 'attribute float aFace; uniform float uFace;\n' + oneBone(s.vertexShader).replace('#include <uv_vertex>', '#include <uv_vertex>\n#ifdef USE_MAP\n vMapUv.x += aFace * uFace * 0.1875;\n#endif');
-    s.fragmentShader = 'uniform float uRim; uniform vec3 uRimC; uniform float uFlash;\n' + s.fragmentShader.replace('#include <opaque_fragment>', 'float rm = pow(1.0 - clamp(dot(normalize(normal), normalize(vViewPosition)), 0.0, 1.0), 3.0);\n outgoingLight += uRimC * smoothstep(0.35, 0.75, rm) * uRim * (diffuseColor.rgb * 0.7 + 0.15); outgoingLight = mix(outgoingLight, vec3(1.0), uFlash);\n#include <opaque_fragment>'); };
-  m.customProgramCacheKey = () => 'toon1'; return m;
+    s.fragmentShader = 'uniform float uRim; uniform vec3 uRimC; uniform float uFlash;\n' + s.fragmentShader.replace('#include <opaque_fragment>', 'float rm = pow(1.0 - clamp(dot(normalize(normal), normalize(vViewPosition)), 0.0, 1.0), 3.0);\n outgoingLight += uRimC * smoothstep(0.35, 0.75, rm) * uRim * (diffuseColor.rgb * 0.7 + 0.15); outgoingLight = mix(outgoingLight, vec3(1.0), uFlash);\n#include <opaque_fragment>');
+    if (soil) { Object.assign(s.uniforms, { uDa: soil.a, uDb: soil.b, uDs: soil.s, uDk: shared.clay, uDg: shared.turf }); s.vertexShader = 'varying vec3 vR;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vR = position;'); s.fragmentShader = SOIL + s.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n if (dot(uDa + uDb, vec4(1.0)) > 0.01) diffuseColor.rgb = soil(diffuseColor.rgb);'); } };
+  m.customProgramCacheKey = () => (soil ? 'toon1s' : 'toon1'); return m;
 }
 // 每個頂點只跟一根骨頭走：骨架矩陣只取一次，不必四根混合
 export const oneBone = (v) => v.replace('#include <skinbase_vertex>', '#ifdef USE_SKINNING\n mat4 boneMatX = getBoneMatrix(skinIndex.x);\n#endif').replace('#include <skinnormal_vertex>', '#ifdef USE_SKINNING\n objectNormal = mat3(bindMatrixInverse) * (mat3(boneMatX) * (mat3(bindMatrix) * objectNormal));\n#endif\n/*skn*/').replace('#include <skinning_vertex>', '#ifdef USE_SKINNING\n transformed = (bindMatrixInverse * (boneMatX * (bindMatrix * vec4(transformed, 1.0)))).xyz;\n#endif\n/*skv*/');
@@ -198,7 +211,7 @@ export class Chibi {
     const { look, kind = 'player', team = 0, home = true, num = '', name = '', texK = 0.5, outline = true, head = 'cap', scale = 1 } = o;
     this.o = o; this.kind = kind; this.group = new THREE.Group(); this.inner = new THREE.Group(); this.group.add(this.inner);
     const tex = new THREE.CanvasTexture(paintAtlas({ look, k: texK, kind: kind === 'pump' ? 'ump' : kind === 'catcher' ? 'player' : kind, team, home, num, name })); tex.flipY = false; tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4; this.tex = tex;
-    this.mat = toon({ map: tex }); this.bones = REST.map((p, i) => { const b = new THREE.Bone(); const q = PAR[i] >= 0 ? REST[PAR[i]] : [0, 0, 0]; b.position.set(p[0] - q[0], p[1] - q[1], p[2] - q[2]); return b; }); PAR.forEach((p, i) => p >= 0 && this.bones[p].add(this.bones[i]));
+    this.soil = o.soil || null; this.mat = toon({ map: tex }, this.soil); this.bones = REST.map((p, i) => { const b = new THREE.Bone(); const q = PAR[i] >= 0 ? REST[PAR[i]] : [0, 0, 0]; b.position.set(p[0] - q[0], p[1] - q[1], p[2] - q[2]); return b; }); PAR.forEach((p, i) => p >= 0 && this.bones[p].add(this.bones[i]));
     this.inner.add(this.bones[0]); this.inner.updateMatrixWorld(true); this.skel = new THREE.Skeleton(this.bones); const g = bodyG(kind, look, o.det ?? 1); this.ld = 0;
     this.mesh = this.skin(g, this.mat); this.mesh.castShadow = !!o.shadow; if (outline) this.out = this.skin(g, outlineMat(true));
     this.inner.scale.set(look.w ?? 1, look.h ?? 1, look.w ?? 1); this.group.scale.setScalar(scale); this.S = scale; this.setHead(head);
@@ -244,8 +257,8 @@ export class Chibi {
     if (bat && this.bat) { // P[28..30] 握把位置、P[31..33] 棒頭方向（人物座標）
       _g.set(P[28] * m, P[29], P[30]); _d.set(P[31] * m, P[32], P[33]).normalize(); _tc.set(0, 0.25, 0).applyMatrix4(_m); _bc.set(0, 0.05, 0).applyMatrix4(_m); _w.copy(_hc).applyMatrix4(_m); _m2.copy(_m).invert(); for (let k = 0; k < 3; k++) { if (k < 2) { this.clear(_w, hr + 0.05, 0); this.clear(_tc, 0.245, 0.1); this.clear(_bc, 0.235, 0.1); } _g.applyMatrix4(_m2); reachIn(_g.x * m, _g.y, _g.z, -0.2); _g.x = RI[0] * m; _g.z = RI[1]; if (P[50] < 0.4) { reachIn(-_g.x * m, _g.y, _g.z, -0.24); _g.x = -RI[0] * m; _g.z = RI[1]; } _g.applyMatrix4(_m); }
       // 手構得到的範圍：太遠就把握把拉回來，手不會離開球棒
-      _m2.copy(_m).invert(); for (let k = 0; k < 2; k++) for (const [sx, s, on] of [[0.25 * m, 0.055, 1], [-0.25 * m, P[51] || 0.165, P[50] < 0.4]]) { if (!on) continue; _u.set(sx, SH_Y, 0).applyMatrix4(_m); _y.copy(_g).addScaledVector(_d, s).sub(_u); const q = _y.length(); if (q > 0.55) _g.addScaledVector(_y, (0.55 - q) / q); }
-      this.bat.position.copy(_g); this.bat.quaternion.setFromUnitVectors(_v2.set(0, 1, 0), _d); const lo = m === 1 ? 'L' : 'R', hi = m === 1 ? 'R' : 'L'; _m2.copy(_m).invert(); const p1 = _x.copy(_g).addScaledVector(_d, 0.055).applyMatrix4(_m2); this.ik(lo, p1.x, p1.y - SH_Y, p1.z, P[34], P[48]); const p2 = _x.copy(_g).addScaledVector(_d, P[51] || 0.165).applyMatrix4(_m2), o = P[50]; if (o > 0.002) { const k = m === 1 ? 15 : 12; _y.set(P[15] * m, P[16] + SH_Y, P[17]);  p2.lerp(_y, o); } this.ik(hi, p2.x, p2.y - SH_Y, p2.z, P[35], P[49]);
+      _m2.copy(_m).invert(); for (let k = 0; k < 2; k++) for (const [sx, s, on] of [[0.25 * m, 0.055, P[52] < 0.4], [-0.25 * m, P[51] || 0.165, P[50] < 0.4]]) { if (!on) continue; _u.set(sx, SH_Y, 0).applyMatrix4(_m); _y.copy(_g).addScaledVector(_d, s).sub(_u); const q = _y.length(); if (q > 0.55) _g.addScaledVector(_y, (0.55 - q) / q); }
+      this.bat.position.copy(_g); this.bat.quaternion.setFromUnitVectors(_v2.set(0, 1, 0), _d); const lo = m === 1 ? 'L' : 'R', hi = m === 1 ? 'R' : 'L'; _m2.copy(_m).invert(); const p1 = _x.copy(_g).addScaledVector(_d, 0.055).applyMatrix4(_m2); if (P[52] > 0.002) p1.lerp(_y.set(P[12] * m, P[13] + SH_Y, P[14]), P[52]); this.ik(lo, p1.x, p1.y - SH_Y, p1.z, P[34], P[48]); const p2 = _x.copy(_g).addScaledVector(_d, P[51] || 0.165).applyMatrix4(_m2), o = P[50]; if (o > 0.002) { const k = m === 1 ? 15 : 12; _y.set(P[15] * m, P[16] + SH_Y, P[17]);  p2.lerp(_y, o); } this.ik(hi, p2.x, p2.y - SH_Y, p2.z, P[35], P[49]);
     } else { const a = m === 1 ? 12 : 15, b = m === 1 ? 15 : 12; this.hand('L', P[a] * L, P[a + 1], P[a + 2], P[m === 1 ? 34 : 35], P[m === 1 ? 48 : 49], hr); this.hand('R', P[b] * L, P[b + 1], P[b + 2], P[m === 1 ? 35 : 34], P[m === 1 ? 49 : 48], hr); }
     if (this.glove && this.arm) this.wrist(this.gSide, this.arm[this.gSide].n, this.arm[this.gSide].f, this.glove.quaternion, 20);
   }

@@ -1,5 +1,6 @@
 // 開場與賽後演出：環繞球場、裁判進場、球員進場；勝隊慶祝、雙方列隊敬禮、向球迷致意、MVP
 import { HOME_POS } from '../match/core.js';
+import { mvpShots } from './award.js';
 import { clamp, lerp, smooth, RNG } from '../util.js';
 
 const cr = (p0, p1, p2, p3, t) => 0.5 * (2 * p1 + (p2 - p0) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t * t + (3 * p1 - p0 - 3 * p2 + p3) * t * t * t);
@@ -60,7 +61,7 @@ export function postGame(v, info, cb) {
   // 向球迷致意：玩家自己的球隊（觀戰時為勝隊）走到自家啦啦隊前，客隊在三壘側、主隊在一壘側
   const s = core.ctl.mode !== 'watch' ? core.ctl.side : w === 0 ? 0 : 1, d = s ? D.R : D.L, al = [Math.cos(d.ry), -Math.sin(d.ry)], f = [Math.sin(d.ry), Math.cos(d.ry)];
   shots.push({ d: 5.2, cap: { k: 'fans', side: s }, on: (x) => { v.cineLv = s ? 1 : 0.3; v.cineLvA = s ? 0.3 : 1; v.crowd.burst(s ? 0 : 1, 5); x.all = T[s].map((pid, i) => { const o = (i - (T[s].length - 1) / 2) * 1.3, a = mkP(v, pid, d.px + f[0] * 8 + al[0] * o, d.pz + f[1] * 8 + al[1] * o, d.ry + Math.PI); a.face(1); return a; }); }, up: (t, dt, u, x, cut) => { for (const a of x.all) { if (t < 0.5) a.pl.play('line', { blend: 0.1 }); else if (t < 4.3) bow(a, t); else { a.ch.capHand(false); a.ch.setHead('cap'); a.pl.play('wave', { blend: 0.25 }); } } const o = lerp(-5, 4, smooth(u)); cam(v, [d.px + f[0] * 17 + al[0] * o, lerp(2.4, 4, u), d.pz + f[1] * 17 + al[1] * o], [d.px + al[0] * o * 0.3, 2.3, d.pz + al[1] * o * 0.3], 42, 0.64, 60, cut); }, end: (x) => { x.all.forEach((a) => { a.ch.capHand(false); a.ch.setHead('cap'); }); clean(x); } });
-  if (gs.result?.mvp) shots.push({ d: 4.4, cap: { k: 'mvp' }, on: (x) => { const a = mkP(v, gs.result.mvp, 0, -9, 0); a.face(1); x.all = [a]; if (w >= 0) v.confetti(gs.sides[w].team, 0, -12); }, up: (t, dt, u, x, cut) => { x.all[0].pl.play(t < 1.4 ? 'pump' : t < 3 ? 'wave' : 'joy', { blend: 0.25 }); const q = lerp(-0.55, 0.35, smooth(u)); cam(v, [Math.sin(q) * 5.4, lerp(1.2, 1.7, u), -9 + Math.cos(q) * 5.4], [v.port ? 0 : 0.7, 1.35, -9], 30, 0.5, 60, cut); }, end: clean });
+  if (gs.result?.mvp) { const p = gs.result.mvp, ms = [0, 1].find((s) => gs.used[s].includes(p) || gs.sides[s].order.some((o) => o.pid === p)) ?? Math.max(0, w), M = mvpShots(v, p, ms, { mk: mkP, cam }), done = cb.done; shots.push(...M.shots); cb = { ...cb, done: () => { M.kill(); done?.(); } }; }
   return new Cine(v, shots, cb);
 }
 

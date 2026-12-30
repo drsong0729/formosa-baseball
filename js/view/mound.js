@@ -10,7 +10,7 @@ const INF = ['1B', '2B', '3B', 'SS'];
 // info：k、sd、pid、np、names{p,c,n}、clock(秒數｜null, 標題)
 export function mound(v, info, cb) {
   const core = v.core, gs = core.gs, sd = info.sd, D = sd ? v.st.dug.R : v.st.dug.L, K = info.k, N = info.names, PZ = RUBBER, clk = info.clock || (() => {}), look = (a, x, z, dt) => { a.r = angLerp(a.r, Math.atan2(x - a.x, z - a.z), 1 - Math.exp(-8 * dt)); };
-  const co = v.coach[(sd ? 'h' : 'a') + '1'], c0 = { x: co.x, z: co.z, r: co.r }, um = v.ump.C;
+  const co = v.bench.pc[sd], c0 = { x: co.x, z: co.z, r: co.r }, um = v.ump.C;
   const setup = (x) => {
     x.f = {}; x.all = []; for (const pos in HOME_POS) { if (pos === 'P' || pos === 'C') continue; const f = core.f[pos], a = mkP(v, f.pid, f.x, f.z, Math.atan2(-f.x, -f.z), 'field'); a.pl.play('hands', { blend: 0.01 }); x.f[pos] = a; x.all.push(a); }
     const p = (x.p = mkP(v, info.pid, 0, PZ + 0.25, 0, 'field')); p.pl.play('hands', { blend: 0.01 }); p.face(2); const cp = gs.sides[sd].order.find((o) => o.pos === 'C').pid, c = (x.c = v.cast.make(cp, 'catcher')); c.gm = null; c.gear('field'); c.setPos(0, 1.45, Math.PI); c.show(true); c.pl.mir = 1; x.all.push(p, c);
@@ -18,7 +18,7 @@ export function mound(v, info, cb) {
     const bt = gs.batter(), b = v.cast.make(bt.pid, 'player'); b.gm = null; b.side = core.bat?.side; b.gear('bat'); const m = core.bat?.m || -1; b.setPos(m * 3.4, 2.4, Math.atan2(-m * 3.4, -20)); b.y = 0; b.show(true); b.pl.play('batwalk', { blend: 0.01 }); b.pl.speed = 0; x.all.push(b); um.scr = true; um.setPos(1.5, 1.2, Math.PI); um.gear('field'); um.pl.play('umps', { blend: 0.01 }); v.cineLv = gs.bat === 1 ? 0.8 : 0.15; v.cineLvA = gs.bat === 1 ? 0.15 : 0.8; x.ball = new THREE.Mesh(v.b.geometry, v.b.material); x.ball.visible = false; v.scene.add(x.ball);
   };
   const ys = (x) => { for (const a of x.all) a.y = moundY(a.x, a.z); if (co.scr) co.y = moundY(co.x, co.z); }, inHand = (x, a) => { const h = a.ch.bones[8]; h.updateWorldMatrix(true, false); x.ball.position.set(0, -0.1, 0.03).applyMatrix4(h.matrixWorld); x.ball.visible = true; };
-  const clean = (x) => { if (x.ball) { v.scene.remove(x.ball); x.ball = null; } co.scr = false; co.y = 0; co.setPos(c0.x, c0.z, c0.r); co.show(false); um.scr = false; clk(null); };
+  const clean = (x) => { if (x.ball) { v.scene.remove(x.ball); x.ball = null; } co.scr = false; co.y = 0; co.setPos(c0.x, c0.z, c0.r); um.scr = false; clk(null); };
   const talk = (a, t, i, on = true) => a.pl.play(!on ? 'hands' : (t + i * 0.9) % 3.4 < 1.7 ? 'argue' : 'clap', { blend: 0.25, arg: { p: i * 0.6 } });
   let T0 = 0; const count = (tot, sec) => (t) => clk(Math.max(0, Math.ceil(tot * (1 - (T0 + t) / sec))), K === 'change' && tot === WARM ? '換投熱身' : K === 'catcher' ? '野手暫停' : '教練暫停');
   const S = (d, cap, up, o = {}) => ({ d, cap, on: (x) => { if (!x.f) setup(x); o.on?.(x); }, up: (t, dt, u, x, cut) => { up(t, dt, u, x, cut); ys(x); o.ck?.(t); }, end: (x) => { T0 += d; o.end?.(x); } }), side = v.port ? 1 : 0; let L;

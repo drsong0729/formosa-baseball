@@ -1,6 +1,6 @@
 // 場上人物管理：把比賽核心的狀態轉成 3D 動作
 import * as THREE from '../vendor/three.module.min.js';
-import { Chibi, batGeo, toon, BAT_C, outlineMat, SH_Y, partG } from './chibi.js';
+import { Chibi, newSoil, batGeo, toon, BAT_C, outlineMat, SH_Y, partG } from './chibi.js';
 import * as A from './anim.js';
 import { styleOf } from './style.js';
 import { kindOf, pocket } from './glove.js';
@@ -80,7 +80,14 @@ export const hitOf = (B) => { const h = [(B.z - (B.hit[2] + 0.075)) / CS, B.hit[
 export function solveSwing(a, B) {
   const ch = a.ch, mir = B.m === -1 ? 1 : -1, F = [0, 0, 0, 0, 0, 0], o = new Float32Array(A.PN), kp = Float32Array.from(ch.pose), lx = ch.lx, ly = ch.ly; B.fx = null; if (!ch.bat) return; const h0 = hitOf(B); h0.fx = F;
   for (let i = 0; i < 9; i++) { A.swingPose(1, h0, o, B.kind, a.sty.b); ch.apply(o, { bat: true, mirror: mir }); V2.set(0, 1, 0).applyQuaternion(ch.bat.quaternion); V1.set(h0[0] * mir, h0[1], h0[2]).sub(ch.bat.position); const t = clamp(V1.dot(V2), 0.42, 0.78); V1.addScaledVector(V2, -t); const e = [V1.x * mir, V1.y, V1.z]; if (Math.hypot(...e) < 0.006) break; for (let j = 0; j < 3; j++) { F[j] = clamp(F[j] + e[j] * 0.6, -0.4, 0.4); F[j + 3] = clamp(F[j + 3] + e[j] * 0.55, j === 1 ? -0.16 : -0.24, j === 1 ? 0.06 : 0.24); } }
-  B.fx = F; ch.lx = lx; ch.ly = ly; ch.apply(kp, { bat: true, mirror: mir });
+  B.fx = F; if (B.sep) missGap(a, B, mir, o); ch.lx = lx; ch.ly = ly; ch.apply(kp, { bat: true, mirror: mir });
+}
+// 揮空：沿著球通過本壘前後的時間，逐點量球棒和球的距離，太近就把揮棒高度移開，畫面上不會出現球穿過球棒
+const SG = new THREE.Vector3(), SV = new THREE.Vector3(), SW2 = new THREE.Vector3();
+function missGap(a, B, mir, o) {
+  const ch = a.ch, need = 0.137, e = B.sep.e, vz = 16.9 / e.T, t0 = e.t0 + e.T * (15.9 / 16.9); let bd, by, bt;
+  const at = (t) => { const p = B.sep.at(t), q = (t - B.at) / B.th, u = q < 1 ? q : 1 + ((q - 1) * B.th) / 0.15; if (u < 0.3 || u > 3.4) return; A.swingPose(u, hitOf(B), o, B.kind, a.sty.b); ch.apply(o, { bat: true, mirror: mir }); SV.set(((B.z - p[2]) / CS) * mir, p[1] / CS, Math.abs(p[0] - B.x) / CS); SW2.set(0, 1, 0).applyQuaternion(ch.bat.quaternion); SG.copy(SV).sub(ch.bat.position); const k = clamp(SG.dot(SW2), 0, 0.88); SG.addScaledVector(SW2, -k); const d = SG.length(); if (d < bd) { bd = d; by = SG.y; bt = t; } };
+  for (let it = 0; it < 4; it++) { bd = 9; by = 0; const n = 10, h = 1.9 / vz / n; for (let i = 0; i <= n; i++) at(t0 + i * h); if (bd < 0.4) { const c = bt; for (const f of [-0.6, -0.3, 0.3, 0.6]) at(c + f * h); } if (bd >= need) return; const dir = it || Math.abs(by) < 0.02 ? (B.sep.up ? 1 : -1) : -Math.sign(by); B.sep.up = dir > 0; B.hit[1] = clamp(B.hit[1] + dir * (need - bd + 0.025) * CS, 0.2, 1.9); }
 }
 // 該用腳踩壘包的野手：等傳球、接到球、或自己跑去踩壘。回傳 [壘包, 伸展程度]
 const bagOf = (C, f) => {
@@ -97,13 +104,15 @@ function sweat(a, k, dt, wipe) {
   a.sw.children.forEach((m, i) => { const [th, o] = a.swp[i], u = (a.swt + o) % 1, on = clamp(n - i, 0, 1), s = u < 0.12 ? u / 0.12 : u > 0.9 ? (1 - u) / 0.1 : 1, f = clamp((u - 0.78) / 0.22, 0, 1), y = 0.03 - 0.25 * smooth(Math.min(1, u / 0.78)), R = 0.312, r = Math.sqrt(Math.max(0.01, R * R - y * y)); m.position.set(Math.sin(th) * r, 0.302 + y - f * f * 0.3, Math.cos(th) * r); m.scale.setScalar(0.021 * on * s * (0.85 + a.swk * 0.35)); m.visible = on * s > 0.02; });
 }
 export class Cast {
-  constructor(scene, core, { get, colors, texK = 0.5, outline = true, shadow = false, det = 1 }) { Object.assign(this, { scene, core, get, texK, outline, shadow, det }); this.map = new Map(); this.sides = core.gs.sides; this.bat = new LooseBat(scene); this.mask = new LooseMask(scene); this.gone = new Map(); this.v3 = new THREE.Vector3();  }
-  make(pid, kind = 'player') { const k = pid + kind; if (this.map.has(k)) return this.map.get(k); const p = this.get(pid), t = this.sideTeam(pid), home = t === this.sides[1].team; const a = new Actor({ pid, look: p.look, lefty: p.throws === 'L', kind, team: t, home, num: p.num, name: p.name, texK: this.texK, outline: this.outline, shadow: this.shadow, det: this.det }).addTo(this.scene); a.sty = styleOf(p); a.pos0 = p.pos; a.show(false); this.map.set(k, a); return a; }
+  constructor(scene, core, { get, colors, texK = 0.5, outline = true, shadow = false, det = 1 }) { Object.assign(this, { scene, core, get, texK, outline, shadow, det }); this.map = new Map(); this.sides = core.gs.sides; this.bat = new LooseBat(scene); this.mask = new LooseMask(scene); this.gone = new Map(); this.soil = new Map(); this.v3 = new THREE.Vector3(); }
+  // 弄髒：k 是髒的部位與程度 [胸臂, 膝腿, 右臀側, 臀後]，dirt 在紅土上還是草皮上
+  dirty(pid, k, dirt, max = 1) { const S = this.soil.get(pid); if (!S) return; const v = dirt ? S.a.value : S.b.value; ['x', 'y', 'z', 'w'].forEach((c, i) => { if (k[i]) v[c] = Math.max(v[c], Math.min(max, v[c] + k[i])); }); }
+  make(pid, kind = 'player') { const k = pid + kind; if (this.map.has(k)) return this.map.get(k); const p = this.get(pid), t = this.sideTeam(pid), home = t === this.sides[1].team; const a = new Actor({ pid, look: p.look, lefty: p.throws === 'L', kind, team: t, home, num: p.num, name: p.name, texK: this.texK, outline: this.outline, shadow: this.shadow, det: this.det, soil: this.soil.get(pid) || (this.soil.set(pid, newSoil(Number(pid) || 1)), this.soil.get(pid)) }).addTo(this.scene); a.sty = styleOf(p); a.pos0 = p.pos; a.show(false); this.map.set(k, a); return a; }
   sideTeam(pid) { for (const s of [0, 1]) if (this.core.gs.used[s].includes(pid) || this.core.gs.sides[s].order.some((o) => o.pid === pid)) return this.core.gs.sides[s].team; return this.get(pid).team; }
   extra(id, o) { if (this.map.has(id)) return this.map.get(id); const a = new Actor({ pid: null, texK: this.texK, outline: this.outline, det: this.det, ...o }).addTo(this.scene); this.map.set(id, a); return a; }
   fielder(pos) { const f = this.core.f[pos]; if (!f) return null; return this.make(f.pid, pos === 'C' ? 'catcher' : 'player'); }
   // 切換場面（快轉結束、換到守備）時，所有人直接就定位：跑者已經站在壘上，不會從別處跑過來
-  snap() { this.gone.clear(); this.bat.hide(); this.mask.hide(); for (const [k, a] of this.map) if (!a.keep && typeof k === 'string' && !k.startsWith('x_')) { a.show(false); a.role = null; a.gm = null; a.lr = null; a.sk = null; a.bg = null; a.rt = 9; a.ox = a.oz = 0; a.csx = a.csl = 0; } }
+  snap() { this.gone.clear(); this.bat.hide(); this.mask.hide(); for (const [k, a] of this.map) if (!a.keep && typeof k === 'string' && !k.startsWith('x_')) { a.show(false); a.role = null; a.gm = null; a.lr = null; a.sk = null; a.bg = null; a.rt = 9; a.ox = a.oz = 0; a.csx = a.csl = 0; if (a.dk) this.bench?.offDeck(a, a.dk.sd); } if (this.bench) this.bench.w = null; }
   preload() { const L = []; for (const s of [0, 1]) { for (const o of this.core.gs.sides[s].order) { L.push([o.pid, 'player']); if (o.pos === 'C') L.push([o.pid, 'catcher']); } L.push([this.core.gs.pit[s], 'player']); } return L; }
 
   // 每幀：依核心狀態更新
@@ -145,9 +154,9 @@ export class Cast {
     }
     // 打者：只要輪到打擊就一定在畫面上。接不到的界外球不算跑壘，留在打擊區
     const B = C.bat, brn = C.runners.find((r) => r.isB), stay = !!C.play?.dead0, onB = brn && !stay; if (B && !onB && S !== 'over') {
-      const a = this.make(B.pid); use.add(a); this.gone.delete(a); a.side = B.side; a.y = 0; const m = B.m, face = m === -1 ? Math.PI / 2 : -Math.PI / 2, free = S === 'post' && C.next === 'batter' && this.code && /^(BB|IBB|HBP)$/.test(this.code);
-      if (!a.vis || a.role !== 'bat') { const near = a.vis && Math.hypot(a.x - B.x, a.z - B.z) < 9; a.role = 'bat'; a.show(true); a.gear('bat'); a.rt = 9; if (S === 'between' && C.wait > 1) { a.setPos(B.x + m * (this.wk ?? 1.6), B.z + 0.5, face); a.rt = -1; } else if (!near) a.setPos(B.x, B.z, face); }
-      if (free && C.st > 0.55) { // 保送：放下球棒跑上一壘
+      const a = this.make(B.pid); use.add(a); this.gone.delete(a); a.side = B.side; a.y = 0; const m = B.m, face = m === -1 ? Math.PI / 2 : -Math.PI / 2, free = S === 'post' && C.next === 'batter' && this.code && /^(BB|IBB|HBP)$/.test(this.code), wi = this.bench?.walkIn(a, B, dt);
+      if (wi) void 0; else if (!a.vis || a.role !== 'bat') { const near = a.vis && Math.hypot(a.x - B.x, a.z - B.z) < 9; a.role = 'bat'; a.show(true); a.gear('bat'); a.rt = 9; if (S === 'between' && C.wait > 1) { a.setPos(B.x + m * (this.wk ?? 1.6), B.z + 0.5, face); a.rt = -1; } else if (!near) a.setPos(B.x, B.z, face); }
+      if (wi) { /* 從打擊預備區走過來 */ } else if (free && C.st > 0.55) { // 保送：放下球棒跑上一壘
         if (a.gm === 'bat') { this.bat.toss(a.ch.bat, m, a.look.bat); a.gear('run'); } a.pl.mir = 1; a.goTo(19.2, -19.2, 4.4, dt); a.update(dt); a.ch.lx *= 0.85; a.ch.ly *= 0.85;
       } else {
         a.gear('bat'); a.pl.mir = m === -1 ? 1 : -1; let fn = null; const arg = { S: a.sty.b }, away = Math.hypot(a.x - B.x, a.z - B.z), so = S === 'post' || S === 'between' || S === 'ready' ? C.batOut() : null;
@@ -155,7 +164,7 @@ export class Cast {
           const F = B.off, q = C.t - F.t, k = so === 'hold' ? 1 : so === 'out' ? smooth(clamp(q / 0.5, 0, 1)) : 1 - smooth(clamp((q - 0.5 - F.h) / 0.55, 0, 1)), sg = so === 'hold' ? 0 : Math.sin(Math.PI * k); a.setPos(B.x + m * 0.4 * k, B.z + 0.1 * k, null, 1 - Math.exp(-30 * dt)); a.r = angLerp(a.r, face - m * 0.6 * k, 1 - Math.exp(-10 * dt)); if (a.pl.name !== 'outside') a.pl.play('outside', { blend: 0.3 }); fn = (o) => A.batRest(o, a.sty.b, k, sg, q * 12, F.n, q - 0.35); a.rt = 9;
         }
         else if (B.act === 'swing') { const u = (C.t - B.at) / B.th; if (!B.fx) solveSwing(a, B); const hit = hitOf(B); if (a.pl.name !== 'swing') a.pl.play('swing', { blend: 0.05 }); const uu = u < 1 ? u : 1 + ((u - 1) * B.th) / 0.15; fn = (o) => A.swingPose(clamp(uu, 0, 4), hit, o, B.kind, a.sty.b); }
-        else if (B.act === 'bunt') { a.pl.play('bunt', { blend: 0.12, arg: { y: (B.by ?? C.cur.y) / CS } }); }
+        else if (B.act === 'bunt') { const y = (B.by ?? C.cur.y) / CS; a.by = a.pl.name === 'bunt' ? damp(a.by ?? y, y, 42, dt) : y; a.pl.play('bunt', { blend: 0.12, arg: { y: a.by } }); }
         else if (B.act === 'hurt') a.pl.play('hurt', { blend: 0.05 });
         else if (B.act === 'dodge' && C.t - B.at < 0.95) a.pl.play('dodge', { blend: 0.05 });
         else if (S === 'post' && C.next === 'batter' && !free) { a.pl.play('sad', { blend: 0.3 }); }
@@ -187,10 +196,11 @@ export class Cast {
       if (!r.out && !r.done && !a.zm) a.setPos(x, z, null, swinging ? 1 : 1 - Math.exp(-26 * dt)); a.update(dt, { fn, bat: swinging }); if (r.trot && r.delay > 0) a.ch.lookTo(ball.x, ball.y, ball.z, 0.2); else if (S === 'inplay' && !r.sl) a.ch.lookTo(ball.x, ball.y, ball.z, 0.2); else { a.ch.lx *= 0.9; a.ch.ly *= 0.9; }
     }
     this.bat.update(dt); if (S === 'between') this.bat.hide();
+    if (!this.quiet) this.bench?.update(dt, use);
     // 出局、得分、被換下的人走回休息室，不會憑空消失
     for (const [k, a] of this.map) if (!use.has(a) && a.vis && !a.keep && typeof k === 'string' && !k.startsWith('x_')) {
       let g = this.gone.get(a); const d = this.dugPos?.(C.gs.sides[0].team === a.ch.o.team ? 0 : 1); if (!g && (a.role === 'bat' || a.role === 'run') && d && !this.quiet) { const k = this.gone.size % 5; g = { t: 0, dl: k * 0.28, w: outWay(a.x, a.z, d).map(([x, z], i, L) => (i === L.length - 1 ? [x, z] : [x + (k - 2) * 0.75, z + (k % 2 ? 0.7 : -0.3)])) }; this.gone.set(a, g); }
-      if (!g || g.t > 17 || this.quiet) { this.gone.delete(a); a.show(false); a.role = null; a.gm = null; continue; } g.t += dt; a.pl.mir = 1; if ((g.dl -= dt) > 0) { a.pl.play('hands', { blend: 0.2 }); a.y = 0; a.update(dt, { bat: a.gm === 'bat' }); continue; } a.y = 0; const wp = g.w[0], sp = a.gm === 'bat' ? 3 : 5; let far = false; if (g.w.length > 1) { const dx = wp[0] - a.x, dz = wp[1] - a.z, l = Math.hypot(dx, dz); if (l < 1.2) g.w.shift(); else a.goTo(a.x + (dx / l) * 9, a.z + (dz / l) * 9, sp, dt); } else far = a.goTo(wp[0], wp[1], sp, dt); a.update(dt, { bat: a.gm === 'bat' }); a.ch.lx *= 0.9; a.ch.ly *= 0.9; if (far) g.t = 9;
+      if (!g || g.t > 17 || this.quiet) { this.gone.delete(a); a.show(false); a.role = null; a.gm = null; continue; } g.t += dt; a.pl.mir = 1; if ((g.dl -= dt) > 0) { a.pl.play('hands', { blend: 0.2 }); a.y = 0; a.update(dt, { bat: a.gm === 'bat' }); continue; } a.y = 0; const wp = g.w[0], sp = a.gm === 'bat' ? 3 : 5; let far = false; if (g.w.length > 1) { const dx = wp[0] - a.x, dz = wp[1] - a.z, l = Math.hypot(dx, dz); if (l < 1.2) g.w.shift(); else a.goTo(a.x + (dx / l) * 9, a.z + (dz / l) * 9, sp, dt); } else far = a.goTo(wp[0], wp[1], sp, dt); a.update(dt, { bat: a.gm === 'bat' }); a.ch.lx *= 0.9; a.ch.ly *= 0.9; if (far) { if (this.bench?.enter(a)) this.gone.delete(a); else g.t = 9; }
     }
     // 一起走回休息室的人保持間隔，不會疊在一起
     { const L = [...this.gone.keys()].filter((a) => a.vis); for (let i = 0; i < L.length; i++) for (let j = i + 1; j < L.length; j++) { const a = L[i], b = L[j]; let dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz); if (d >= 0.95) continue; if (d < 0.02) { dx = 0.7; dz = 0.7; d = 1; } const q = Math.min(1.6 * dt, (0.95 - Math.min(d, 0.95)) / 2); a.x -= (dx / d) * q; a.z -= (dz / d) * q; b.x += (dx / d) * q; b.z += (dz / d) * q; } }
@@ -229,7 +239,7 @@ export class Cast {
   }
   // 兩個人站太近時，守備員與裁判讓開一點，身體不會互相穿過
   apart(use, dt) {
-    const L = []; for (const a of use) if (a.vis) L.push([a, a.role === 'run' || a.role === 'bat' ? 0 : 1]); for (const k of this.core.state === 'inplay' || this.core.state === 'post' ? ['x_u1', 'x_u2', 'x_u3', 'x_uC'] : ['x_u1', 'x_u2', 'x_u3']) { const a = this.map.get(k); if (a?.vis) L.push([a, 2]); }
+    const L = []; for (const a of use) if (a.vis && a.role !== 'bench') L.push([a, a.role === 'run' || a.role === 'bat' ? 0 : 1]); for (const k of this.core.state === 'inplay' || this.core.state === 'post' ? ['x_u1', 'x_u2', 'x_u3', 'x_uC'] : ['x_u1', 'x_u2', 'x_u3']) { const a = this.map.get(k); if (a?.vis) L.push([a, 2]); }
     for (const q of L) { q[2] = 0; q[3] = 0; } for (let i = 0; i < L.length; i++) for (let j = i + 1; j < L.length; j++) { const [a, ma] = L[i], [b, mb] = L[j]; if (!ma && !mb) continue; let dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz); const R = 0.92; if (d >= R) continue; if (d < 0.03) { dx = 0.7; dz = 0.7; d = 1; } const pen = R - Math.min(d, R); dx /= d; dz /= d; const wa = ma === mb ? 0.5 : ma > mb ? 1 : 0; L[i][2] -= dx * pen * wa; L[i][3] -= dz * pen * wa; L[j][2] += dx * pen * (1 - wa); L[j][3] += dz * pen * (1 - wa); }
     for (const [a, , x, z] of L) { a.ox = damp(a.ox, clamp(x, -0.9, 0.9), 12, dt); a.oz = damp(a.oz, clamp(z, -0.9, 0.9), 12, dt); if (!(Math.abs(a.ox) + Math.abs(a.oz) >= 0.002)) a.ox = a.oz = 0; }
   }

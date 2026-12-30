@@ -75,5 +75,5 @@ vec3 fieldC(vec2 p){
   const rb = new THREE.Mesh(new THREE.BoxGeometry(0.61, 0.05, 0.15), white); rb.position.set(0, 0.255, RUBBER); G.add(rb);
   const sh = new THREE.Shape([[-0.24, -0.48], [0.24, -0.48], [0.24, -0.2], [0, 0.03], [-0.24, -0.2]].map(([a, b]) => new THREE.Vector2(a, -b))); const hp = new THREE.Mesh(new THREE.ShapeGeometry(sh).rotateX(-Math.PI / 2), white); hp.position.y = 0.022; G.add(hp);
   const bg = new THREE.BoxGeometry(0.46, 0.1, 0.46); for (const [x, z] of [[D - 0.16, -D - 0.0], [0, -2 * D + 0.1], [-D + 0.16, -D]]) { const b = new THREE.Mesh(bg, white); b.position.set(x, 0.05, z); b.rotation.y = Math.PI / 4; b.castShadow = true; G.add(b); }
-  G.userData.u = u; G.userData.mound = mm; return G;
+  G.userData.u = u; G.userData.mound = mm; G.userData.tone = [L.dirt, L.b]; return G;
 }
