@@ -48,7 +48,9 @@ export const KINDS = Object.keys(HAIR);
 
 // 遠處補滿看台用的極簡版：身體、頭、頭髮、兩隻手
 function lowGeo() { const F = new Fan(); F.lathe([[0.2, 0.17], [0.6, 0.165], [0.735, 0.06]], 5, 0, 0, 2, 0.74); F.add(sph(HR, 6, 3), 1, 1, M(0, HY, 0), 1); F.add(sph(0.226, 6, 2, 0, 6.28319, 0, 1.5), 1, 2, M(0, HY + 0.02, -0.015, 1, 1, 1, -0.45), 3); for (const p of [3, 4]) F.tube(p, [[0, 0.06, 10], [1.03, 0.046, 1]], 3); return F.build(); }
-export function fanGeo(kind, lod, photo = false) { if (lod < 0) return lowGeo(); // lod：2 近看細節 1 中距離 0 遠看簡化
+// 極遠：畫面上不到十個像素高，只剩身體、頭與頭髮的色塊
+function dotGeo() { const F = new Fan(); F.lathe([[0.2, 0.19], [0.735, 0.13]], 4, 0, 0, 2, 0.74); F.add(new THREE.OctahedronGeometry(HR * 1.12), 1, 1, M(0, HY, 0)); F.add(sph(0.25, 4, 1, 0, 6.28319, 0, 1.4), 1, 2, M(0, HY + 0.03, -0.02), 3); return F.build(); }
+export function fanGeo(kind, lod, photo = false) { if (lod < 0) return lod < -1 ? dotGeo() : lowGeo(); // lod：2 近看細節 1 中距離 0 遠看簡化
   const F = new Fan(), d = lod > 1 ? 1 : 0; F.lathe(lod ? [[0.22, 0.165], [0.34, 0.172], [0.52, 0.17], [0.63, 0.15], [0.7, 0.085], [0.735, 0.058]] : [[0.2, 0.17], [0.52, 0.175], [0.65, 0.14], [0.735, 0.06]], d ? 10 : lod ? 7 : 5, 0, 0, 2, 0.74);
   F.add(sph(HR, d ? 14 : lod ? 9 : 7, d ? 9 : lod ? 6 : 4), 1, 1, M(0, HY, 0, 1, 1, 0.98), 1); if (d) { F.add(new THREE.IcosahedronGeometry(0.03, 0), 1, 1, M(0, HY - 0.028, HR + 0.004)); for (const s of [1, -1]) F.add(new THREE.IcosahedronGeometry(0.042, 0), 1, 1, M(s * (HR + 0.006), HY - 0.02, -0.01, 0.6, 1.15, 0.9)); }
   HAIR[kind].call(HAIR, F, d); const sg = d ? 6 : lod ? 4 : 3;

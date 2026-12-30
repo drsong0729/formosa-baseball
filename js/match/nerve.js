@@ -29,7 +29,6 @@ export class Nerve {
     s.rl.push(r); if (s.rl.length > 7) s.rl.shift(); const sum = s.rl.reduce((a, b) => a + b, 0), w = 1.3 - m;
     if (r) { s.shock += r * 0.09 * w; if (sum >= 3) { s.shock += (s.panic ? 0.08 : 0.26) * w; s.panic = true; } s.shock = Math.min(0.72, s.shock); } // 短時間連續失分：慌了，不看壘上人數
     else if (o) { s.shock = Math.max(0, s.shock - (0.05 + 0.09 * m) * o); if (s.shock < 0.1) { s.panic = false; s.rl = []; } } // 沒再失分、一個一個抓出局才慢慢回穩
-    void gs;
   }
   reliever(sd) { const c = this.c, gs = c.gs, np = pitchingDecision(gs, sd, c.rng, { force: true }); if (np) return np; const L = gs.sides[sd].pen.map((x) => c.get(x)).filter((x) => x && x.inj <= 0).sort((a, b) => a.fat - b.fat); return L[0]?.id ?? null; }
   lim() { const g = this.c.gs; return 3 + (g.inn > g.innings ? 1 : 0); }

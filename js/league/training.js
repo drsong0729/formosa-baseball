@@ -3,7 +3,7 @@ import { clamp } from '../util.js';
 import { ovr, isP } from './player.js';
 import { staffSkill } from './staff.js';
 import { P as getP, teamPlayers, money, news } from './league.js';
-import { TEAMS, RATE_N } from '../data.js';
+import { TEAMS } from '../data.js';
 
 export const FOCUS_H = { bal: '均衡發展', con: '打擊技巧', pow: '長打力', eye: '選球眼', spd: '速度跑壘', fld: '守備', arm: '臂力' };
 export const FOCUS_P = { bal: '均衡發展', vel: '球速', ctl: '控球', stu: '球威變化球', sta: '體力', men: '抗壓' };
@@ -70,5 +70,5 @@ export function runCamp(L, t, key, rng) {
   if (t === L.ut) news(L, `${TEAMS[t].nick}完成${c.n}，${out.filter((x) => x.a > x.b).length} 名球員能力提升。`, { t });
   return out;
 }
-export const attrN = (k) => RATE_N[k];
+
 export { getP };

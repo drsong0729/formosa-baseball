@@ -10,6 +10,6 @@ export function modal({ title = '', html = '', acts = [], cls = '', on = {}, clo
     w.addEventListener('click', (e) => { if (e.target === w && closable) return close(null); const a = e.target.closest('[data-a]'); if (a && on[a.dataset.a]) { on[a.dataset.a](a, w, close, e); return; } const b = e.target.closest('[data-m]'); if (b) close(b.dataset.m === '_x' ? null : b.dataset.m); }); if (on._change) w.addEventListener('input', (e) => on._change(e.target, w, close)); root().append(w); st.push(w); mount?.(w, close); (w.querySelector('.btn.pri') || w.querySelector('.mbd button') || w.querySelector('.mx') || w.querySelector('button'))?.focus({ preventScroll: true }); modal.snd?.('open');
   });
 }
-export const closeModals = () => { for (const w of [...st]) w._close(null); };
+
 export const confirmBox = (title, html, yes = '確定', no = '取消', cls = 'pri') => modal({ title, html: `<p>${html}</p>`, acts: [{ t: no, v: 'no' }, { t: yes, v: 'yes', cls }] }).then((v) => v === 'yes');
 let tt; export function toast(t, team = '') { const e = document.getElementById('toast'); e.textContent = t; e.className = 'show'; e.style.cssText = team; clearTimeout(tt); tt = setTimeout(() => (e.className = ''), 2600); }

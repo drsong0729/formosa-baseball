@@ -30,7 +30,7 @@ export class Hud {
     const gs = this.core.gs, e = this.e; e.bt.forEach((r, s) => { r.classList.toggle('on', gs.bat === s); const m = r.querySelector('em'); if (m.textContent !== String(gs.score[s])) m.textContent = gs.score[s]; }); const p = this.get(gs.pitcher()), np = gs.pitches(); e.pn.textContent = `投 ${p.name}`; e.np.querySelector('b').textContent = np; e.np.classList.toggle('tired', np > 30 + p.r.sta * 0.95);
     const k = gs.inn * 2 + gs.half; if (this.ik !== k) { this.ik = k; e.inn.innerHTML = `${TRI(!gs.half)}<span class="num">${gs.inn}</span>局${gs.half ? '下' : '上'}`; } e.dia.forEach((r) => r.classList.toggle('on', !!gs.bases[+r.dataset.b])); const o = Math.min(2, outs ?? gs.outs); e.lb.forEach((u, i) => u.classList.toggle('on', i < gs.b)); e.ls.forEach((u, i) => u.classList.toggle('on', i < gs.s)); e.lo.forEach((u, i) => u.classList.toggle('on', i < o));
   }
-  pitch(v, t, rpm = this.core.pitch?.rpm) { const s = this.e.kz, P = PITCHES[t]; s.classList.remove('in'); void s.offsetWidth; s.classList.add('in'); s.classList.toggle('hot', v >= 150); s.querySelector('.v b').textContent = v; s.querySelector('.r b').textContent = rpm ? rpm.toLocaleString('en-US') : '－'; s.querySelector('.t').textContent = P.n; s.style.setProperty('--p', P.col); }
+  pitch(v, t, rpm = this.core.pitch?.rpm) { const s = this.e.kz, P = PITCHES[t]; s.classList.remove('in');  s.classList.add('in'); s.classList.toggle('hot', v >= 150); s.querySelector('.v b').textContent = v; s.querySelector('.r b').textContent = rpm ? rpm.toLocaleString('en-US') : '－'; s.querySelector('.t').textContent = P.n; s.style.setProperty('--p', P.col); }
   // 好球帶落點圖：深色半透明底、九宮格與本壘板；最新一球用亮色，先前的淡下來。投手視角時左右對調，和場上看到的一致
   zone() {
     const c = this.e.zone, g = c.getContext('2d'), R = this.core.recent, W = c.width, H = c.height; g.clearRect(0, 0, W, H); const sc = 232, X = (x) => W / 2 + x * sc, /* 固定是主審往場內看的方向，和投手視角左右相反 */ Y = (y) => 124 - (y - (ZONE.y0 + ZONE.y1) / 2) * sc, x0 = X(-ZONE.hw), x1 = X(ZONE.hw), l = Math.min(x0, x1), w = Math.abs(x1 - x0), y0 = Y(ZONE.y1), h = Y(ZONE.y0) - y0;
@@ -40,7 +40,7 @@ export class Hud {
   // 揮棒時機：俯視本壘板，看棒子掃到哪裡、球在哪裡
   timing(d) {
     const e = this.e.swt, [n, c] = timeName(d.te), ms = Math.abs(Math.round(d.ms)), v = Math.abs(d.dy || 0) < 0.05 ? '' : d.dy > 0 ? '球在棒子上方' : '球在棒子下方'; drawTiming(e.querySelector('canvas').getContext('2d'), d); e.querySelector('b').textContent = n; e.style.setProperty('--t', c);
-    e.querySelector('small').textContent = [ms < 4 ? '' : `${d.ms < 0 ? '早' : '晚'} ${ms > 400 ? '太多' : `${ms} 毫秒`}`, d.res === 'fair' ? '' : v].filter(Boolean).join('　') || '時機完美'; e.hidden = false; e.classList.remove('in'); void e.offsetWidth; e.classList.add('in'); clearTimeout(this.swk); this.swk = setTimeout(() => { e.hidden = true; }, 2300);
+    e.querySelector('small').textContent = [ms < 4 ? '' : `${d.ms < 0 ? '早' : '晚'} ${ms > 400 ? '太多' : `${ms} 毫秒`}`, d.res === 'fair' ? '' : v].filter(Boolean).join('　') || '時機完美'; e.hidden = false; e.classList.remove('in');  e.classList.add('in'); clearTimeout(this.swk); this.swk = setTimeout(() => { e.hidden = true; }, 2300);
   }
   newPA() { this.core.recent.length = 0; this.zone(); }
   // 天氣列：時間、天氣、風向（箭頭以目前鏡頭方向為準，朝上就是往畫面深處吹）與風速
@@ -49,12 +49,12 @@ export class Hud {
     const y = this.view.camYaw(), sy = Math.sin(y), cy = Math.cos(y), a = Math.atan2(-cy * v[0] + sy * v[1], sy * v[0] + cy * v[1]), s = q('.wa svg'); s.style.visibility = W.s < 0.6 ? 'hidden' : ''; s.style.transform = `rotate(${a}rad)`; q('.wa b').textContent = W.s.toFixed(1); q('.wa small').textContent = `公尺/秒　${W.t}`; e.title = W.l;
   }
   rainTick(used) { const e = this.e.cap.querySelector('.rc'); if (!e) return; const c = this.core, t = c.wmin(); e.textContent = `${c.wx.clock(t)}　已等待 ${Math.round(used)} 分鐘　${c.wx.level(t) || '雨停了'}`; }
-  call(t, cls = '', d = 1.1, sub = '') { const c = this.e.call; this.root.querySelector('.hint')?.remove(); c.className = 'call ' + cls; c.style.setProperty('--d', d + 's'); c.innerHTML = esc(t) + (sub ? `<small>${esc(sub)}</small>` : ''); void c.offsetWidth; c.classList.add('show'); }
+  call(t, cls = '', d = 1.1, sub = '') { const c = this.e.call; this.root.querySelector('.hint')?.remove(); c.className = 'call ' + cls; c.style.setProperty('--d', d + 's'); c.innerHTML = esc(t) + (sub ? `<small>${esc(sub)}</small>` : '');  c.classList.add('show'); }
   tick(t, team = -1, sec = 2.2) { const e = this.e.tick; e.textContent = t; e.style.setProperty('--c', team >= 0 ? lead(team) : '#D8232A'); e.classList.add('show'); clearTimeout(this.tk); this.tk = setTimeout(() => e.classList.remove('show'), sec * 1000); }
   lower(html, sec = 3) { const e = this.e.lt; e.innerHTML = html; e.classList.add('show'); clearTimeout(this.lk); this.lk = setTimeout(() => e.classList.remove('show'), sec * 1000); }
   // 重播標示與轉場
-  rpl(name, sp = 1) { const e = this.e.rpl; e.hidden = !name; this.root.classList.toggle('rep', !!name); if (name) { e.lastChild.textContent = `${name}${sp < 0.5 && !(this.view.port && name.length > 14) ? '　慢動作' : ''}`; e.classList.remove('in'); void e.offsetWidth; e.classList.add('in'); } }
-  wipe(team) { const e = this.e.wipe, T = TEAMS[team] || TEAMS[0]; e.style.setProperty('--a', T.c1); e.style.setProperty('--b', T.c2); e.classList.remove('go'); void e.offsetWidth; e.classList.add('go'); }
+  rpl(name, sp = 1) { const e = this.e.rpl; e.hidden = !name; this.root.classList.toggle('rep', !!name); if (name) { e.lastChild.textContent = `${name}${sp < 0.5 && !(this.view.port && name.length > 14) ? '　慢動作' : ''}`; e.classList.remove('in');  e.classList.add('in'); } }
+  wipe(team) { const e = this.e.wipe, T = TEAMS[team] || TEAMS[0]; e.style.setProperty('--a', T.c1); e.style.setProperty('--b', T.c2); e.classList.remove('go');  e.classList.add('go'); }
   hideLower() { clearTimeout(this.lk); this.e.lt.classList.remove('show'); }
   img(p) { return `<canvas class="por" width="160" height="160" data-por="${p.id}" style="--c:${lead(this.core.gs.sides[0].order.some((o) => o.pid === p.id) || this.core.gs.used[0].includes(p.id) ? this.T[0] : this.T[1])}"></canvas>`; }
   // 字卡的身分欄：姓名背號一行，棒次、守位、慣用手一行

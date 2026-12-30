@@ -1,18 +1,18 @@
 // 頒獎典禮、退休與名人堂、合約市場、集訓、紀錄館
 import { reg, modal, toast, confirmBox, SV } from './app.js';
 import { TEAMS, POS_N, POS_S, COACH_N, COACH_KEYS, RATE_N } from '../data.js';
-import { esc, cvl, logo, ov, nm, posT, posS, hand, avg, eraS, isP, ipOf, tc, ntd, gcol } from './fmt.js';
-import { AW_N, AW_CASH, AW_PT, legacy } from '../league/awards.js';
-import { teamPlayers, rngOf, money, first } from '../league/league.js';
-import { ovr, fairSalary, value, era } from '../league/player.js';
+import { esc, cvl, logo, nm, posT, avg, eraS, isP, tc, ntd } from './fmt.js';
+import { AW_N } from '../league/awards.js';
+import { teamPlayers, rngOf } from '../league/league.js';
+import { ovr, value, era } from '../league/player.js';
 import { toRetire, toContract, toCamp, toNewSeason } from '../league/flow.js';
-import { canRetireNum, retireNumber, aiOffers, offerScore, signFA, release, FA_YEARS, retireChance } from '../league/offseason.js';
+import { canRetireNum, retireNumber, aiOffers, offerScore, signFA, release, FA_YEARS } from '../league/offseason.js';
 import { CAMPS, runCamp, attrsOf } from '../league/training.js';
 import { hireCoach } from '../league/staff.js';
 import { tooFew } from '../league/draft.js';
 import { gainXp, careerRetire } from '../league/career.js';
 import { prow } from './s_team.js';
-import { clamp, sum } from '../util.js';
+import { sum } from '../util.js';
 
 const AW_V = { MVP: 'mvp', ROY: 'roy', GG: 'gg', B10: 'b10', AVG: 'avg', HR: 'hr', RBI: 'rbi', HIT: 'h', SB: 'sb', W: 'w', ERA: 'era', SO: 'so', SV: 'sv', HLD: 'hld', MIP: 'imp', CB: 'cmb', PLAY: 'play', MGR: 'mgr' };
 const say = async (app, k, name) => { const S = app.snd; if (!S.ctx) return; try { await S.index(); const M = S.match({ core: {}, get: () => null, T: [0, 0] }); await M.pa(AW_V[k] ? [['pa', 'aw_' + AW_V[k]], ...(name ? [['pa', 'r_is']] : [])] : [], name); } catch { /* 略 */ } };
@@ -70,4 +70,4 @@ reg('history', {
     return `<main class="scr"><div class="in"><div class="tabs">${tb('champ', '總冠軍')}${tb('aw', '年度獎項')}${tb('hof', '名人堂')}${tb('num', '退休背號')}${tb('rec', '聯盟紀錄')}</div>${h}</div></main>`; },
   on: { tab: (app, b, v) => { app.p.tab = v; app.render(); }, y: (app, el) => { app.p.y = +el.value; app.render(); } },
 });
-void AW_CASH; void AW_PT; void legacy; void money; void first; void fairSalary; void value; void era; void retireChance; void posS; void hand; void ov; void ipOf; void gcol; void clamp;
+

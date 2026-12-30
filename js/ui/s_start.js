@@ -1,13 +1,13 @@
 // 標題、讀檔、開新遊戲、創角、選隊、快速比賽、設定
-import { reg, setHtml, modal, toast, confirmBox, SV, CL, IC } from './app.js';
+import { reg, setHtml, toast, confirmBox, SV, CL, IC } from './app.js';
 import { who } from './s_acct.js';
 import { TEAMS, PARKS, POS_N, PITCHES, SCHOOLS_HS, SCHOOLS_UNI, SCHOOLS_AMA, ORIGIN_N, GAME, RATE_N } from '../data.js';
-import { esc, cv, cvl, logo, ov, nm, posT, hand } from './fmt.js';
+import { esc, cvl, logo, ov, nm, hand } from './fmt.js';
 import { TYPES_H, TYPES_P, buildRookie, startCareer, TRYOUT, tryout } from '../league/career.js';
 import { newLeague, autoSeason, closeFirstHalf, toContract, toCamp, toNewSeason } from '../league/flow.js';
 import { advanceTo, newGame, sideOf } from '../league/league.js';
-import { makeLook, PHYS, ovr } from '../league/player.js';
-import { GameState } from '../league/sim.js';
+import { makeLook, PHYS } from '../league/player.js';
+
 import { DIFF } from '../match/core.js';
 import { shot } from '../view/portrait.js';
 import { fsBtn } from './full.js';
@@ -81,4 +81,4 @@ export const soloList = (L, t) => { const s = sideOf(L, t); return [...s.order, 
 export const POS_D = { P: '投手投球', C: '捕手配球與阻殺盜壘', DH: '守備時觀賽', IF: '內野守備', OF: '外野守備' };
 export const posD = (x) => (x === 'P' ? POS_D.P : x === 'C' ? POS_D.C : x === 'DH' ? POS_D.DH : x.endsWith('F') ? POS_D.OF : POS_D.IF);
 export function soloPick(L, t, p, get) { const S = soloList(L, t); if (!S.some((x) => x.pid === p.sel)) p.sel = S.find((x) => x.pos === 'SS')?.pid ?? S[0].pid; return `<div class="pl2">${S.map((o, i) => { const q = get(o.pid); return `<button class="pr ${p.sel === o.pid ? 'sel' : ''}" data-a="sel" data-v="${o.pid}"><canvas data-por="${o.pid}" data-team="${t}" width="88" height="96"></canvas><span class="po">${o.pos === 'P' ? '投' : i + 1 + '棒'}</span><span class="n"><b>${nm(q)}</b><small>${POS_N[o.pos]}　${o.pos === 'P' ? '' : '打擊＋'}${posD(o.pos)}</small></span><span class="s">${hand(q)}</span><span class="x"></span>${ov(q)}</button>`; }).join('')}</div>`; }
-void GameState; void ovr; void posT; void cv;
+

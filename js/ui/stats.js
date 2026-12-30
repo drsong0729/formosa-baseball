@@ -2,7 +2,7 @@
 import { modal } from './kit.js';
 import { TEAMS } from '../data.js';
 import { esc, logo, nm, isP, ipOf, cvl } from './fmt.js';
-import { career } from '../league/player.js';
+
 import { seasonWar } from '../league/awards.js';
 import { env, batAdv, pitAdv, careerAdv, percentiles, BC, PC, HOW } from '../league/adv.js';
 import { qualPA, qualIP } from '../league/league.js';
@@ -33,4 +33,4 @@ export function board(app, q) {
   const seg = (k, X) => `<div class="seg">${X.map(([v, t]) => `<button data-a="sq" data-k="${k}" data-v="${v}" class="${String(q[k] ?? '') === String(v) || (k === 'sp' && !q.sp && v === 'b') || (k === 'sv' && !q.sv && v === 'adv') ? 'on' : ''}">${t}</button>`).join('')}</div>`, h = (c) => `<th class="so ${key === c[0] ? 'on' : ''}" aria-sort="${key === c[0] ? (asc ? 'ascending' : 'descending') : 'none'}"><button data-a="sk" data-v="${c[0]}"><span class="thz">${c[1]}</span><span class="the">${c[2]}</span></button></th>`;
   return `<div class="row">${seg('sp', [['b', '打者'], ['p', '投手']])}${seg('sv', [['adv', '進階'], ['std', '基礎']])}${seg('all', [['', '達標球員'], [1, '全部']])}<button class="lk" data-a="how">這些數據怎麼算</button></div><div class="row mt">${[null, 0, 1, 2, 3, 4, 5].map((t) => `<button class="opt ${(q.tm ?? null) === t ? 'on' : ''}" style="${t == null ? '' : cvl(t)};padding:5px ${t == null ? 14 : 5}px" data-a="sq" data-k="tm" data-v="${t ?? ''}" aria-label="${t == null ? '全聯盟' : TEAMS[t].full}">${t == null ? '<b>全聯盟</b>' : logo(t, 34)}</button>`).join('')}</div>${R.length ? `<div class="tw mt"><table class="tb st"><thead><tr><th>名次</th><th class="l">球員</th><th><span class="thz">${P ? '局數' : '打席'}</span><span class="the">${P ? 'IP' : 'PA'}</span></th>${C.filter((c) => adv || (c[0] !== 'pa' && c[0] !== 'o')).map(h).join('')}${h(['war', '勝場貢獻', 'WAR'])}</tr></thead><tbody>${R.map((r, i) => `<tr data-a="pl" data-v="${r.p.id}" class="${r.p.id === L.me ? 'me' : ''}"><td class="num">${i + 1}</td><td class="l"><span class="nmx">${logo(r.p.team, 24)}<b>${nm(r.p)}</b></span></td><td class="num">${P ? ipOf(r.s.o) : r.s.pa}</td>${C.filter((c) => adv || (c[0] !== 'pa' && c[0] !== 'o')).map((c) => `<td class="num ${key === c[0] ? 'hi' : ''}">${c[3](r.X[c[0]])}</td>`).join('')}<td class="num ${key === 'war' ? 'hi' : ''}">${r.w.toFixed(1)}</td></tr>`).join('')}</tbody></table></div>` : `<p class="empty">還沒有球員達到${P ? '規定局數' : '規定打席'}，切到「全部」可以先看所有人。</p>`}`;
 }
-void career;
+

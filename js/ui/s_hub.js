@@ -4,14 +4,14 @@ import { board, howBox } from './stats.js';
 import { fsBtn } from './full.js';
 import { reg, modal, toast, confirmBox, IC, SV } from './app.js';
 import { TEAMS, PARKS, POS_N } from '../data.js';
-import { esc, cv, cvl, logo, ov, nm, posT, posS, rec, avg, eraS, isP, ipOf, tc, CODE, ntd, seaS, lead, formI } from './fmt.js';
+import { esc, cvl, logo, nm, posT, rec, avg, eraS, isP, ipOf, tc, CODE, ntd, lead } from './fmt.js';
 import { ctlOpts, soloPick, soloList, posD } from './s_start.js';
 import { boxLine } from './hud.js';
-import { standings, dateOf, nextUserGame, nextAny, halfDone, advanceTo, passDays, leaders, qualPA, qualIP, teamPlayers, nextStarter, newGame, first } from '../league/league.js';
-import { closeFirstHalf, closeSecondHalf, toAwards, toRetire, toContract, toCamp, toNewSeason } from '../league/flow.js';
+import { standings, dateOf, nextUserGame, nextAny, halfDone, advanceTo, passDays, leaders, qualPA, qualIP, nextStarter, newGame, first } from '../league/league.js';
+import { closeFirstHalf, closeSecondHalf, toAwards } from '../league/flow.js';
 import { nextPost, simPost } from '../league/post.js';
 import { ovr, ops, era, whip } from '../league/player.js';
-import { tradeOpen, deadlineText, DEADLINE } from '../league/trade.js';
+import { deadlineText, DEADLINE } from '../league/trade.js';
 import { rollQuest, questInfo, rollEvent, endorseCheck } from '../league/career.js';
 import { DIFF } from '../match/core.js';
 import { WEEK, avgOf } from '../util.js';
@@ -99,4 +99,4 @@ reg('league', {
     return `<main class="scr"><div class="in"><div class="tabs">${tb('std', '戰績')}${tb('sch', '賽程')}${tb('top', '個人排行')}${tb('stat', '數據榜')}${tb('news', '新聞')}</div>${h}</div></main>`; },
   on: { how: () => howBox(), sq: (app, b, v) => { const q = app.p.q, k = b.dataset.k; q[k] = v === '' ? null : k === 'tm' ? +v : v; if (k !== 'tm' && k !== 'all') { q.sk = null; q.rev = false; } app.render(); }, sk: (app, b, v) => { const q = app.p.q, x = app.ui.querySelector('.tw').scrollLeft; q.rev = q.sk === v ? !q.rev : false; q.sk = v; app.render(); app.ui.querySelector('.tw').scrollLeft = x; }, tab: (app, b, v) => { app.p.tab = v; app.render(); }, h: (app, b, v) => { app.p.h = v === '' ? null : +v; app.render(); }, t: (app, b, v) => { app.p.t = +v; app.render(); } },
 });
-export { PH, lineT }; void cv; void posS; void seaS; void lead; void formI; void teamPlayers; void tradeOpen; void toRetire; void toContract; void toCamp; void toNewSeason;
+export { PH, lineT };

@@ -68,7 +68,7 @@ export const TEAMS = [
   { id: 5, key: 'KHH', city: '高雄', nick: '鬼頭刀', full: '高雄鬼頭刀', en: 'MAHI-MAHI', c1: '#00A396', c2: '#E3E62E', dark: '#043C3E', cap: '#008074', home: 5, logo: 'mahi', squad: '浪花女孩', band: '港都應援團', style: '強力牛棚', slogan: '一刀，見勝負！', mood: '後援投手球速嚇人，領先後很難逆轉。', bias: { vel: 7, spd: 3, ctl: -3, eye: -3 }, color: '碧海綠' },
 ];
 export const LOGOS = LOGO;
-export const teamName = (t) => (t >= 0 ? TEAMS[t].full : '自由球員');
+
 
 // 球場。距離單位公尺；資料依各球場公開尺寸（英尺換算）
 const ft = 0.3048;
@@ -103,10 +103,10 @@ export const POS_N = { P: '投手', C: '捕手', '1B': '一壘手', '2B': '二�
 export const POS_S = { P: '投', C: '捕', '1B': '一', '2B': '二', '3B': '三', SS: '游', LF: '左', CF: '中', RF: '右', DH: 'DH', PH: '代', PR: '跑' };
 export const ROLE_N = { SP: '先發', RP: '中繼', CP: '終結者' };
 export const FIELD_POS = ['P', 'C', '1B', '2B', '3B', 'SS', 'LF', 'CF', 'RF'];
-export const BAT_POS = ['C', '1B', '2B', '3B', 'SS', 'LF', 'CF', 'RF', 'DH'];
+
 export const RATE_N = { con: '打擊技巧', pow: '長打力', eye: '選球眼', spd: '速度', fld: '守備', arm: '臂力', lead: '配球', vel: '球速', ctl: '控球', stu: '球威', sta: '體力', men: '抗壓' };
-export const HIT_R = ['con', 'pow', 'eye', 'spd', 'fld', 'arm'];
-export const PIT_R = ['vel', 'ctl', 'stu', 'sta', 'men', 'fld'];
+
+
 export const ORIGIN_N = { HS: '高中', UNI: '大學', AMA: '社會甲組', RET: '旅外返臺', IMP: '洋將', USR: '自創' };
 
 export const COACH_N = { mgr: '總教練', hit: '打擊教練', pit: '投手教練', fld: '守備教練', run: '跑壘教練', con: '體能教練', farm: '二軍總教練' };

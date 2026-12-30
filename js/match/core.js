@@ -34,7 +34,7 @@ export const DIFF = [
   { n: '真實球速', slow: 1, te: 0.86, loc: 0.9, assist: 0.1, ring: 0.14, ai: 0.1, meter: 0.9, real: true }, // 投球、擊球、傳球都是真實速度，沒有慢動作
 ];
 // 擊球點離本壘板前緣的範圍（公尺）：打早一點在更前面，打晚一點比較深
-const BZ = -0.72; // 觸擊時球棒所在的位置
+ // 觸擊時球棒所在的位置
 
 const tch = (r, b) => r.tb === b && Math.abs(r.u - b) * BD < 0.75;
 // 手套到跑者身體最近處的距離：滑壘時身體往前伸出約 0.6 公尺
@@ -382,7 +382,7 @@ export class MatchCore {
     if (swung || inz) { if (done) { if (drop) return this.dropK(); if (wild && gs.outs < 2) { this.finishPA({ code: 'K', adv: [{ from: 0, out: true }] }, true); return this.loosePlay(kind, true); } this.log3(stl); return; } }
     else if (done) { const adv = this.walkAdv(); return this.finishPA({ code: 'BB', adv }); }
     if (wild) return this.loosePlay(kind, false);
-    if (loose) { const B = this.ball; this.rollAway(kind); C.act = 'fumble'; C.at = this.t; void B; }
+    if (loose) { const B = this.ball; this.rollAway(kind); C.act = 'fumble'; C.at = this.t;  }
     if (stl.length) return this.stealPlay(false);
     this.set('post'); this.wait = this.fast ? 0.15 : 1.15; this.next = 'pitch'; this.stepOut(this.sw ? 0.75 : 0.42);
   }
@@ -852,7 +852,7 @@ export class MatchCore {
   hrHome() {
     if (this.state !== 'post' || this.play?.kind !== 'hr' || this.hrH) return false; const L = this.runners.filter((r) => r.trot).sort((a, b) => b.u - a.u), br = L.find((r) => r.isB), gs = this.gs, bt = this.ctl && gs.sides[gs.events.at(-1)?.half ?? gs.bat].order, no = new Set(L.map((r) => r.pid)); if (!br) return false;
     for (const r of L) if (r !== br) { r.u = 4; r.done = true; r.tS = r.at = this.t; } br.u = 3.42; br.done = false; br.delay = 0; const i = bt.findIndex((o) => o.pid === br.pid), mates = []; for (let k = 1; k < 9 && L.length - 1 + mates.length < 5; k++) { const p = bt[(i + k) % 9].pid; if (!no.has(p)) mates.push(p); }
-    this.hrH = { t: this.t, pid: br.pid, w: [...L.filter((r) => r !== br).map((r) => r.pid), ...mates], at: null }; const C = this.f.C, P = this.f.P; if (C) { C.hx = -4.8; C.hz = 5.2; C.x = -4.4; C.z = 4.8; } void P; this.wait = this.st + 7.4; return true;
+    this.hrH = { t: this.t, pid: br.pid, w: [...L.filter((r) => r !== br).map((r) => r.pid), ...mates], at: null }; const C = this.f.C, P = this.f.P; if (C) { C.hx = -4.8; C.hz = 5.2; C.x = -4.4; C.z = 4.8; }  this.wait = this.st + 7.4; return true;
   }
   // 結算進場球
   endPlay() {

@@ -1,11 +1,11 @@
 // 交易中心、選秀會
 import { reg, modal, toast, confirmBox } from './app.js';
-import { TEAMS, POS_N, SCHOOLS_HS } from '../data.js';
-import { esc, cvl, logo, ov, nm, posT, posS, hand, org, isP, ntd, seaS, tc, cv } from './fmt.js';
-import { teamPlayers, dateOf, refreshTeam, first } from '../league/league.js';
+import { TEAMS } from '../data.js';
+import { esc, cvl, logo, ov, nm, posT, posS, hand, isP, ntd } from './fmt.js';
+import { teamPlayers } from '../league/league.js';
 import { evalTrade, execTrade, tradeOpen, deadlineText } from '../league/trade.js';
 import { ovr, value } from '../league/player.js';
-import { onClock, poolLeft, aiChoice, pick, passPick, scouted, bonusOf, ROUNDS, startDraft } from '../league/draft.js';
+import { onClock, poolLeft, aiChoice, pick, passPick, scouted, bonusOf, ROUNDS } from '../league/draft.js';
 import { toSecondHalf } from '../league/flow.js';
 import { prow, numPick } from './s_team.js';
 import { dayT } from './s_hub.js';
@@ -43,4 +43,4 @@ function call(app, e) { if (!e || !app.snd.ctx) return; const S = app.snd, x = a
 async function mine(app, e) { const L = app.L, me = app.me; if (!e || app.gm || e.id !== me?.id) return; if (e.un) { await modal({ title: '這次沒有被選中', html: '<p>八輪選完，名單上沒有你的名字。不過有球隊願意給你自主培訓的機會，明天就去報到。從最後面開始追。</p>', acts: [{ t: '接受挑戰', v: 'ok', cls: 'pri' }] }); return; } app.snd.jingle('fanfare'); app.snd.play('crowd', 'roar2', { bus: 'crowd' }); await modal({ title: `第${RN[e.r - 1]}輪第 ${(e.n % 6) + 1} 順位`, cls: 'mid', team: cvl(e.t), html: `<div style="display:grid;justify-items:center;gap:8px;text-align:center"><canvas data-por="${me.id}" data-team="${e.t}" data-view="half" data-pose="wave" data-face="1" width="360" height="400" style="width:200px;height:222px;background:var(--c);border-radius:10px"></canvas>${logo(e.t, 64)}<b style="font-size:1.35em">${TEAMS[e.t].full}選擇了${nm(me)}！</b><p>簽約金 ${ntd(e.bonus)}。${TEAMS[e.t].slogan}</p></div>`, acts: [{ t: '戴上球帽', v: 'ok', cls: 'pri' }], mount: (w) => import('../view/portrait.js').then((m) => m.fill(w)) }); }
 // ── 選秀情報 ──
 reg('dinfo', { title: () => '選秀情報', html: (app) => { const L = app.L, D = L.lastDraft, C = L.pool.filter((x) => x.custom && !x.user); return `<main class="scr"><div class="in"><p class="lead">每年上半季結束後舉行季中選秀會，前一年戰績差的球隊先選，共八輪。</p><h2>今年順位</h2><div class="row">${[...L.prevRank].reverse().map((t, i) => `<span class="nmx opt" style="display:flex;padding:7px 11px"><span class="num">${i + 1}</span>${logo(t, 26)}${TEAMS[t].nick}</span>`).join('')}</div><h2>已報名的自創新秀</h2>${C.length ? `<div class="pl2">${C.map((x) => `<div class="pr" style="grid-template-columns:44px 38px 1fr auto auto"><canvas data-por="${x.id}" data-team="${L.ut}" width="88" height="96"></canvas><span class="po">${posS(x)}</span><span class="n"><b>${nm(x)}</b><small>${esc(x.school)}　${x.age} 歲</small></span>${ov(x)}<button class="btn sm dan" data-a="rm" data-v="${x.id}">移除</button></div>`).join('')}</div>` : '<p class="empty">還沒有。到大廳的「自創新秀」創造球員，他會出現在今年的名單裡，也可能被別隊選走。</p>'}<h2>${D ? `${D.y} 年選秀回顧` : '選秀回顧'}</h2>${D ? `<ol class="news">${D.picks.slice(0, 18).map((x) => { const q = app.find(x.id); return `<li><time>${x.r} 輪 ${(x.n % 6) + 1}</time><span class="nmx">${logo(x.t, 22)}${q ? `<button class="btn sm" style="min-height:44px" data-a="pl" data-v="${x.id}">${nm(q)}</button>${posT(q)}　能力 ${q.r ? ovr(q) : ''}` : '已離開聯盟'}</span></li>`; }).join('')}</ol>` : '<p class="mut">今年是第一屆。</p>'}</div></main>`; }, on: { rm: (app, b, v) => { app.L.pool = app.L.pool.filter((x) => x.id !== +v); app.save(); app.render(); } } });
-void org; void seaS; void tc; void cv; void POS_N; void SCHOOLS_HS; void dateOf; void refreshTeam; void first; void value; void startDraft; void isP;
+

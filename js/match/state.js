@@ -28,7 +28,6 @@ export class GameState {
   get bat() { return this.half; }
   get fld() { return 1 - this.half; }
   batter() { return this.sides[this.bat].order[this.bi[this.bat]]; }
-  nextBatters(n = 3) { const o = this.sides[this.bat].order, i = this.bi[this.bat]; return Array.from({ length: n }, (_, k) => o[(i + k) % 9]); }
   pitcher() { return this.pit[this.fld]; }
   P(pid) { return this.get(pid); }
   fielderAt(pos) { if (pos === 'P') return this.pitcher(); return this.sides[this.fld].order.find((o) => o.pos === pos)?.pid; }
@@ -148,7 +147,6 @@ export class GameState {
     if (this.bat === side) for (const r of this.bases) if (r && r.pid === old) r.pid = pid;
     return old;
   }
-  swapPos(side, i, j) { const o = this.sides[side].order; [o[i].pos, o[j].pos] = [o[j].pos, o[i].pos]; }
   // ── 因雨中止：依中華職棒規則補述 1.02 ──
   // 滿五局（五局上打完或五局下打到一半，後攻領先或平手也算）就成為正式比賽；局數較短的比賽按比例換算
   get full5() { return Math.max(1, Math.round((this.innings * 5) / 9)); }

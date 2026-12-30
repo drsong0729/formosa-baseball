@@ -1,7 +1,7 @@
 // 進階數據。公式採公開通用算法（FanGraphs Library），欄位參考台灣數據網站常見的呈現方式：
 //   wOBA 權重先算「每個事件比出局多幾分」，再縮放到讓聯盟平均等於聯盟上壘率；wRC+、OPS+、ERA+ 以當季聯盟平均為 100，不做球場校正
 //   FIP = (13×全壘打 + 3×(四壞+觸身) − 2×三振) ÷ 局數 + 聯盟常數（讓聯盟 FIP 等於聯盟防禦率）
-import { newBat, newPit, addStats, career, isP } from './player.js';
+import { newBat, newPit, addStats, isP } from './player.js';
 import { teamG } from './league.js';
 
 const RV = { bb: 0.55, hbp: 0.57, s: 0.7, d: 1, t: 1.27, hr: 1.65 }; // 相對於出局的得分價值

@@ -1,17 +1,17 @@
 // 名單、球員卡、訓練、教練團、財務與球場
 import { zoneOf, zoneCol, isOwn } from '../league/zone.js';
 import { reg, modal, toast, confirmBox } from './app.js';
-import { TEAMS, PARKS, POS_N, POS_S, PITCHES, RATE_N, COACH_N, COACH_KEYS, SPONSORS } from '../data.js';
-import { esc, cvl, logo, ov, nm, posT, posS, hand, org, avg, eraS, isP, ipOf, tc, ntd, sal, seaS, formI, gcol, grade, pc } from './fmt.js';
-import { teamPlayers, payroll, refreshTeam, validOrder, FAC_N, FAC_D, facCost, attendance, dateOf, news, money, dirty, standings } from '../league/league.js';
-import { ovr, value, career, kmh, canPlay, fldAt, obp, slg, ops, whip, fairSalary, spinOf } from '../league/player.js';
-import { battingOrder } from '../league/lineup.js';
+import { TEAMS, PARKS, POS_N, POS_S, PITCHES, RATE_N, COACH_N, COACH_KEYS } from '../data.js';
+import { esc, cvl, logo, ov, nm, posT, posS, hand, org, avg, isP, tc, ntd, sal, seaS, formI, gcol, grade, pc } from './fmt.js';
+import { teamPlayers, payroll, refreshTeam, validOrder, FAC_N, FAC_D, facCost, attendance, dateOf, news, money } from '../league/league.js';
+import { ovr, value, career, kmh, canPlay, spinOf } from '../league/player.js';
+
 import { attrsOf, FOCUS_H, FOCUS_P, INTEN } from '../league/training.js';
-import { hireCoach, staffSkill, coachSalary } from '../league/staff.js';
-import { AW_N, seasonWar } from '../league/awards.js';
+import { hireCoach, coachSalary } from '../league/staff.js';
+import { AW_N } from '../league/awards.js';
 import { release } from '../league/offseason.js';
 import { tooFew } from '../league/draft.js';
-import { sum, clamp } from '../util.js';
+import { sum } from '../util.js';
 import { statHtml, howBox } from './stats.js';
 
 const edit = (app, t) => app.gm && t === app.L.ut && ['h1', 'h2', 'post', 'draft', 'contract', 'camp'].includes(app.L.phase);
@@ -24,7 +24,7 @@ reg('roster', {
     return `<main class="scr"><div class="in"><div class="tabs">${tb('1', '一軍')}${tb('2', '二軍')}${tb('ord', '先發打序')}${tb('pit', '投手調度')}</div>${h}</div></main>`; },
   on: { tab: (app, b, v) => { Object.assign(app.p, { tab: v, sl: null, ps: null }); app.render(); }, auto: (app) => { const L = app.L, T = L.teams[L.ut]; T.auto = !T.auto; if (T.auto) refreshTeam(L, L.ut, true); app.save(); app.render(); }, slot: (app, b, v) => { const p = app.p, O = app.L.teams[app.L.ut].order, i = +v; if (p.sl == null || p.sl === i) p.sl = p.sl === i ? null : i; else { [O[p.sl], O[i]] = [O[i], O[p.sl]]; p.sl = null; man(app); } app.render(); }, sp: (app, b, v) => { const p = app.p, O = app.L.teams[app.L.ut].order, j = O.findIndex((o) => o.pos === v); if (j >= 0 && j !== p.sl) O[j].pos = O[p.sl].pos; O[p.sl].pos = v; man(app); app.render(); }, ben: (app, b, v) => { const p = app.p; if (p.sl == null) return app.go('player', { id: +v }); app.L.teams[app.L.ut].order[p.sl].pid = +v; p.sl = null; man(app); app.render(); }, ps: (app, b, v) => { const p = app.p, T = app.L.teams[app.L.ut]; if (p.ps == null || p.ps === v) { p.ps = p.ps === v ? null : v; return app.render(); } const g = (k) => (k[0] === 'r' ? T.rot[+k.slice(1)] : k === 'cl' ? T.cl : k[0] === 's' ? T.su[+k.slice(1)] : +k.slice(1)), s = (k, id) => { if (k[0] === 'r') T.rot[+k.slice(1)] = id; else if (k === 'cl') T.cl = id; else if (k[0] === 's') T.su[+k.slice(1)] = id; }, a = g(p.ps), c = g(v); s(p.ps, c); s(v, a); p.ps = null; man(app); app.render(); } },
 });
-function man(app) { const L = app.L, T = L.teams[L.ut]; T.auto = false; void validOrder; app.save(); }
+function man(app) { const L = app.L, T = L.teams[L.ut]; T.auto = false;  app.save(); }
 
 // ── 球員卡 ──
 // 打擊冷熱區：主審視角的九宮格。電腦球員沒有數據時用天生的傾向，自創球員只看實際成績
@@ -65,4 +65,4 @@ reg('club', {
     return `<main class="scr"><div class="in"><div class="g2"><div><h2>本季收支</h2>${F.length ? `<div style="display:grid;gap:5px">${F.map(([k, v]) => `<div style="display:grid;grid-template-columns:6.6em 1fr 7em;gap:8px;align-items:center"><span>${k}</span><span style="height:12px;border-radius:3px;background:${v > 0 ? 'var(--green)' : 'var(--red)'};width:${Math.max(2, (Math.abs(v) / mx) * 100)}%"></span><b class="num" style="text-align:right;font-size:1.1em">${ntd(v, { sign: true }).replace('NT$', '')}</b></div>`).join('')}</div>` : '<p class="empty">開季後這裡會列出每一筆收支。</p>'}<dl class="kv mt" style="border-top:2px solid var(--ink);padding-top:8px"><dt>收入</dt><dd class="up">${ntd(inn)}</dd><dt>支出</dt><dd class="dn2">${ntd(-out)}</dd><dt>本季損益</dt><dd>${ntd(inn + out, { sign: true })}</dd><dt>球團資金</dt><dd>${ntd(T.cash)}</dd></dl></div><div><h2>球迷與票價</h2><dl class="kv"><dt>人氣</dt><dd><span class="num" style="font-size:1.3em">${Math.round(T.fans)}</span> / 100</dd><dt>贊助商</dt><dd>${T.spon ? `${esc(T.spon.name)}　每年 ${ntd(T.spon.amt)}` : '無'}</dd><dt>${hm.short}預估進場</dt><dd id="att">${att.toLocaleString('en-US')} 人（${Math.round((att / hm.cap) * 100)}%）</dd></dl><label class="fl mt">平均票價 NT$<span id="tkv" style="display:inline">${T.ticket}</span><input type="range" min="200" max="900" step="10" value="${T.ticket}" data-i="tk" data-c="tks" data-f="tk"></label><p class="mut">票價高，進場人數少；贏球與人氣能撐住票價。</p></div></div><h2>設施升級</h2><div class="g3">${Object.keys(FAC_N).map((k) => { const lv = T.fac[k], c = facCost(lv); return `<div class="opt"><b>${FAC_N[k]}</b><span aria-label="等級 ${lv}" style="display:flex;gap:4px">${[1, 2, 3, 4, 5].map((i) => `<i style="width:26px;height:9px;border-radius:2px;background:${i <= lv ? 'var(--c)' : '#C9D3DA'}"></i>`).join('')}</span><small>${FAC_D[k]}</small>${c ? `<button class="btn sm ${T.cash >= c ? 'tm' : ''}" data-a="fac" data-v="${k}" ${T.cash < c ? 'disabled' : ''}>升到 ${lv + 1} 級　${ntd(c)}</button>` : '<span class="tag g" style="justify-self:start">已達最高級</span>'}</div>`; }).join('')}</div></div></main>`; },
   on: { tk: (app, el) => { const L = app.L, T = L.teams[L.ut], hm = PARKS[TEAMS[L.ut].home]; T.ticket = +el.value; const a = attendance(L, L.ut, (L.ut + 1) % 6, hm.id, L.day + 1); document.getElementById('tkv').textContent = T.ticket; document.getElementById('att').textContent = `${a.toLocaleString('en-US')} 人（${Math.round((a / hm.cap) * 100)}%）`; }, tks: (app) => app.save(), fac: async (app, b, k) => { const L = app.L, T = L.teams[L.ut], c = facCost(T.fac[k]); if (T.cash < c) return; if (await confirmBox(`升級${FAC_N[k]}？`, `花費 ${ntd(c)}，升到 ${T.fac[k] + 1} 級。`, '升級')) { money(L, L.ut, -c, '設施升級'); T.fac[k]++; app.snd.ui('coin'); app.save(); app.render(); } } },
 });
-void battingOrder; void fldAt; void value; void fairSalary; void staffSkill; void SPONSORS; void dirty; void standings; void sal; void clamp;
+

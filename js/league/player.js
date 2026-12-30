@@ -225,7 +225,7 @@ export function agePlayer(p, rng, bonus = 0) {
 }
 export const grade = (v) => (v >= 90 ? 'S' : v >= 80 ? 'A' : v >= 70 ? 'B' : v >= 60 ? 'C' : v >= 50 ? 'D' : v >= 40 ? 'E' : 'F');
 export const kmh = (vel) => Math.round(118 + vel * 0.44);
-export const pitName = (t) => PITCHES[t]?.n || t;
+
 
 // 某位投手投某個球種的平均轉速：看球威、球種熟練度與球速（球速越快轉越快）
 export function spinOf(p, t, lv = p.pit?.find((x) => x.t === t)?.lv ?? 45) { const d = PITCHES[t], k = ((p.r.stu - 55) * 0.0023 + (lv - 55) * 0.0017) * d.rk; return d.rpm * (1 + k) * Math.pow(kmh(p.r.vel) / kmh(57), 0.55); }

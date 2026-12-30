@@ -13,7 +13,7 @@ const ls = { get(k) { try { return localStorage.getItem(k); } catch { return nul
 const mem = {}; // 本機空間不可用時的備援
 const rd = (k) => ls.get(k) ?? mem[k] ?? null, wr = (k, v) => { const ok = ls.set(k, v); if (ok) delete mem[k]; else mem[k] = v; return ok; }, rm = (k) => { ls.del(k); delete mem[k]; };
 const js = (k, d) => { try { return JSON.parse(rd(k)) ?? d; } catch { return d; } };
-export const setNs = (n) => { NS = n; }; export const getNs = () => NS;
+export const setNs = (n) => { NS = n; };
 export const device = () => { let d = rd(KD); if (!d) { d = Math.random().toString(36).slice(2, 8) + Date.now().toString(36).slice(-4); wr(KD, d); } return d; };
 export function serialize(L) { const { _rng, _tp, ...o } = L; o.rs = _rng ? _rng.s : L.rs; o._id = getNextId(); o._cid = Math.max(0, ...Object.keys(L.coaches).map((x) => +x.slice(1) || 0)); return JSON.stringify(o); }
 export function revive(s) { const L = JSON.parse(s); if (!L || !L.teams || !L.players) throw new Error('存檔內容不完整'); setNextId(L._id || 1 + Math.max(0, ...Object.keys(L.players).map(Number))); setCoachId(L._cid || 0); delete L._id; delete L._cid; return L; }
@@ -44,7 +44,7 @@ export function migrate() {
 }
 // 把一日球迷的進度搬進帳號；帳號已經有球團時，球團留在原處
 export function adopt(from, to) {
-  const out = { c: 0, gm: 0, kept: 0 }, A = allMeta(from); for (const [s, m] of Object.entries(A)) { const t = s[0] === 'c' ? freeCareer(to) : s === 'gm' ? (allMeta(to).gm ? null : 'gm') : freeX(to); if (!t) { out.kept++; continue; } const { base, remote, ...q } = m; void base; void remote; if (!putText(t, getText(s, from), { ...q, dirty: 1 }, to)) { out.kept++; continue; } rm(K(s, from)); const a = rawMeta(from); delete a[s]; putMeta(a, from); if (s === 'gm') out.gm = 1; else out.c++; }
+  const out = { c: 0, gm: 0, kept: 0 }, A = allMeta(from); for (const [s, m] of Object.entries(A)) { const t = s[0] === 'c' ? freeCareer(to) : s === 'gm' ? (allMeta(to).gm ? null : 'gm') : freeX(to); if (!t) { out.kept++; continue; } const { base, remote, ...q } = m;   if (!putText(t, getText(s, from), { ...q, dirty: 1 }, to)) { out.kept++; continue; } rm(K(s, from)); const a = rawMeta(from); delete a[s]; putMeta(a, from); if (s === 'gm') out.gm = 1; else out.c++; }
   const g = prof(from); if (Object.keys(g.ach).length || Object.keys(g.rec).length) { const p = prof(to), d = device(); const r = g.rec[d], q = p.rec[d]; if (r && q) { const o = { ...q }; for (const k in r) o[k] = k[0] === '_' ? (o[k] || 0) | r[k] : /^mx/.test(k) ? Math.max(o[k] || 0, r[k]) : (o[k] || 0) + r[k]; g.rec[d] = o; } putProf({ ...mergeProf(p, g), dirty: 1 }, to); rm(K('prof', from)); } return out;
 }
 export const settings = { load: () => { try { return JSON.parse(ls.get(KS) || '{}'); } catch { return {}; } }, save: (o) => ls.set(KS, JSON.stringify(o)) };

@@ -61,7 +61,7 @@ export const eraOf = (er, outs) => (outs > 0 ? ((er * 27) / outs).toFixed(2) : e
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 export const sum = (arr, f = (x) => x) => arr.reduce((s, x) => s + f(x), 0);
 export const by = (f, desc = true) => (a, b) => (desc ? f(b) - f(a) : f(a) - f(b));
-export const fmtDate = (d) => `${d.getMonth() + 1}月${d.getDate()}日`;
+
 export const WEEK = '日一二三四五六';
 export function mix(c1, c2, t) {
   const a = hex(c1), b = hex(c2);

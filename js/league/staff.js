@@ -37,7 +37,7 @@ export function hireCoach(L, t, k, cid) {
   T.staff[k] = cid; c.team = t; c.role = k; L.coachPool = L.coachPool.filter((x) => x !== cid);
   c.sal = coachSalary(c.s[k]); return true;
 }
-export function fireCoach(L, t, k) { const T = L.teams[t], c = L.coaches[T.staff[k]]; if (!c) return; c.team = -1; c.role = null; L.coachPool.push(c.id); T.staff[k] = null; }
+
 // 休賽季：AI 球隊補強教練、教練老化退休
 export function coachOffseason(L, rng) {
   for (const id in L.coaches) { const c = L.coaches[id]; c.age++; if (c.age > 68 && rng.chance(0.4)) { if (c.team >= 0) { const T = L.teams[c.team]; for (const k in T.staff) if (T.staff[k] === id) T.staff[k] = null; } delete L.coaches[id]; L.coachPool = L.coachPool.filter((x) => x !== id); } else for (const k in c.s) if (rng.chance(0.3)) c.s[k] = clamp(c.s[k] + rng.i(-1, 2), 20, 97); }

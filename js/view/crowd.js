@@ -1,4 +1,5 @@
-// 觀眾：每種髮型一批 InstancedMesh。頂點著色器負責坐站、手臂姿勢與看球，片段著色器畫五官、表情與衣服花樣
+// 觀眾：每種髮型一批一起畫。看台切成小格，每格依在畫面上的大小選模型精細度，鏡頭外的格子不送進顯示卡。
+// 頂點著色器負責坐站、手臂姿勢與看球，片段著色器畫五官、表情與衣服花樣
 // 座位分區：一壘側與右外野是主隊球迷，三壘側與左外野是客隊球迷，本壘後方兩隊都有
 import * as THREE from '../vendor/three.module.min.js';
 import { TEAMS } from '../data.js';
@@ -24,9 +25,9 @@ const TW = 512, TH = 152; function towels(home, away) {
 // 是主隊球迷的機率：依座位相對本壘的方位
 export function homeOdds(s) { if (s.z0 === 'ofR') return 1; if (s.z0 === 'ofL') return 0; const a = Math.atan2(s.x, s.z + 6), k = clamp((Math.abs(a) - 0.5) / 0.22, 0, 1); return a > 0 ? lerp(0.5, 1, k) : lerp(0.5, 0, k); }
 
-const VERT = `attribute vec3 iW; attribute vec4 a, iP, iM, iS; attribute vec3 i1,i2,i3,i4,i5,i6; uniform float uT,uB,uW,uR; uniform vec4 uP1,uP2,uM0,uM1,uQ0,uQ1; uniform vec2 uC; uniform vec3 uSd,uSun,uAmb,uL; uniform float fogNear,fogFar;
+const VERT = `attribute vec3 iW; attribute vec4 a, iP, iM, iS; attribute vec3 j1,j2,j3,j4,j5,j6; uniform float uT,uB,uW,uR; uniform vec4 uP1,uP2,uM0,uM1,uQ0,uQ1; uniform vec2 uC; uniform vec3 uSd,uSun,uAmb,uL; uniform float fogNear,fogFar;
 varying vec3 vC,vL,vX,vA,vH; varying float vF; flat varying vec4 vK; flat varying vec3 vG;
-float sd,beat,ph,ty,on,v1,st; vec4 md; bool tow,spin;
+vec3 i1,i2,i3,i4,i5,i6; float sd,beat,ph,ty,on,v1,st; vec4 md; bool tow,spin;
 float h1(float k){ return fract(sd*k); }
 // 手的位置 H、棒子方向 D、手肘外張方向 B；s＝1 左手 -1 右手
 void hand(float s, float up, out vec3 H, out vec3 D, out vec3 B){
@@ -43,7 +44,7 @@ void hand(float s, float up, out vec3 H, out vec3 D, out vec3 B){
   if(iW.x>.01){ H=mix(H,vec3(s*.235,.29,.07+s*.16*sin(iW.y)*iW.z),iW.x); D=vec3(0.,-1.,.2); B=mix(B,vec3(s*.4,-.3,-1.),iW.x); }
 }
 void frame(vec3 d, out vec3 X, out vec3 Z){ X=normalize(cross(d,vec3(.02,.03,1.))); Z=cross(X,d); }
-void main(){ sd=iM.x; beat=uB*3.14159; ph=(sd-.5)*.55; v1=h1(7.31); float side=iM.y, part=a.x, slot=a.y; bool photo=iM.z>2.5; tow=abs(iM.z-2.)<.1; spin=h1(9.7)>.62;
+void main(){ i1=j1*j1; i2=j2*j2; i3=j3*j3; i4=j4*j4; i5=j5*j5; i6=j6*j6; /* 顏色以開根號存成 8 位元 */ sd=iM.x; beat=uB*3.14159; ph=(sd-.5)*.55; v1=h1(7.31); float side=iM.y, part=a.x, slot=a.y; bool photo=iM.z>2.5; tow=abs(iM.z-2.)<.1; spin=h1(9.7)>.62;
   // 這位球迷現在的心情：每個人反應快慢不同，還沒輪到的人維持上一個心情
   md=side<.5?uM0:uM1; float dl=h1(17.3)*(md.x>2.5&&md.x<3.5?.22:.5), mt=uT-md.y-dl; if(mt<0.){ md=side<.5?uQ0:uQ1; mt=min(uT-md.y-dl,md.z+9.); } float ed=md.z+h1(5.13)*1.1, lv=smoothstep(0.,.2,mt)*(1.-smoothstep(ed-.3,ed+.25,mt)); ty=md.x; if(ty<.5||photo||iW.x>.01) lv=0.; on=lv*step(h1(29.7),md.w); float ex=step(h1(29.7),md.w*1.35+.12)*step(.4,lv)*ty;
   float ch=mix(uC.x,uC.y,side), up=smoothstep(.12,.5,ch*1.15-h1(3.7)*.45), low=on*step(3.5,ty); if(photo||iW.x>.01) up=0.; float wv=uW<0.?0.:exp(-pow((atan(iP.x,-iP.z)-uW)*3.2,2.)); if(photo||iW.x>.01) wv=0.;
@@ -52,19 +53,19 @@ void main(){ sd=iM.x; beat=uB*3.14159; ph=(sd-.5)*.55; v1=h1(7.31); float side=i
   // 頭：看向球；失望時低頭，開心時抬頭
   float c=cos(iP.w), s=sin(iP.w); vec3 to=uL-iP.xyz; float ly=atan(to.x*c-to.z*s,to.x*s+to.z*c), lp=atan(to.y-1.1,length(to.xz)); ly=clamp(ly,-1.05,1.05)*(1.-iW.z); lp=clamp(lp,-.35,.6); if(h1(11.9)>.82&&ex<.5&&up<.3){ ly=(h1(4.1)>.5?1.:-1.)*.75+.15*sin(uT*.7+sd*9.); lp=0.; } /* 有些人和隔壁聊天 */
   float hy=ly, hp=-lp, hr=(sin(uT*.6+sd*20.)*.04+sin(beat*.5+ph)*.09*up); if(on>.01){ float t=uT; if(ty<1.5) hp-=.08*on; else if(ty<2.5) hp-=.14*on; else if(ty<3.5){ hp-=.22*on; hr+=.14*sin(t*6.+sd*9.)*on; } else if(ty<4.5){ hp=mix(hp,.2,on); hy=mix(hy,ly*.35+.1*sin(t*1.6+sd*9.),on); } else { hp=mix(hp,.21,on); hy=mix(hy,.28*sin(t*3.+sd*9.),on*.8); } }
-  float low8=0.; if(photo){ low8=smoothstep(.86,.89,fract(uT*.045+h1(6.7)))*(1.-smoothstep(.97,.995,fract(uT*.045+h1(6.7)))); hy=0.; hp=low8*.45-i4.y; hr=0.; }
+  float low8=0.; if(photo){ low8=smoothstep(.86,.89,fract(uT*.045+h1(6.7)))*(1.-smoothstep(.97,.995,fract(uT*.045+h1(6.7)))); hy=0.; hp=low8*.45-iW.z; hr=0.; }
   vec3 p=position, n=normal, wl=vec3(0.); vX=p;
   if(part>.5&&part<1.5){ vec3 q=p-vec3(0.,.72,0.); vX=(p-vec3(0.,${0.915},0.))/${0.205}; float cr=cos(hr),sr=sin(hr); q.xy=vec2(q.x*cr-q.y*sr,q.x*sr+q.y*cr); n.xy=vec2(n.x*cr-n.y*sr,n.x*sr+n.y*cr); float cp=cos(hp),sp=sin(hp); q.yz=vec2(q.y*cp-q.z*sp,q.y*sp+q.z*cp); n.yz=vec2(n.y*cp-n.z*sp,n.y*sp+n.z*cp); float cy=cos(hy),sy=sin(hy); q.xz=vec2(q.x*cy+q.z*sy,-q.x*sy+q.z*cy); n.xz=vec2(n.x*cy+n.z*sy,-n.x*sy+n.z*cy); p=q+vec3(0.,.72,0.); }
-  else if((part>2.5&&part<6.5)||(part>8.5&&part<9.5)){ float lf=mod(part,2.)>.5?1.:-1.; vec3 H,D,B; if(photo){ vec3 o=vec3(0.,-.2,.03)*low8; H=lf>0.?vec3(.03,.815,.47)+o:vec3(-.11,.85,.27)+o; D=vec3(0.,1.,0.); B=vec3(lf*.7,-.8,0.); H.y+=H.z*i4.y; } else hand(lf,max(up,wv),H,D,B);
+  else if((part>2.5&&part<6.5)||(part>8.5&&part<9.5)){ float lf=mod(part,2.)>.5?1.:-1.; vec3 H,D,B; if(photo){ vec3 o=vec3(0.,-.2,.03)*low8; H=lf>0.?vec3(.03,.815,.47)+o:vec3(-.11,.85,.27)+o; D=vec3(0.,1.,0.); B=vec3(lf*.7,-.8,0.); H.y+=H.z*iW.z; } else hand(lf,max(up,wv),H,D,B);
     if(part<4.5){ vec3 S=vec3(lf*.155,.645,0.), m=H-S; float L=max(.44,length(m)), dd=length(m); vec3 dr=m/max(dd,.01); B-=dr*dot(B,dr); B=normalize(B+vec3(0.,-.001,0.)); vec3 E=S+m*.5+B*sqrt(max(0.,L*L-dd*dd))*.5; float t=a.w; vec3 d=t<.5?normalize(E-S):normalize(H-E); vec3 C=t<.5?mix(S,E,t*2.):mix(E,H,(t-.5)*2.); vec3 X,Z; frame(d,X,Z); p=C+X*p.x+Z*p.z; n=X*n.x+Z*n.z; }
     else if(part<6.5){ if(abs(iM.z-1.)>.1) p=H; else { vec3 X,Z; frame(D,X,Z); p=H+D*(a.w*.46-.04)+X*p.x+Z*p.z; n=X*n.x+Z*n.z; } }
     else { if(!tow) p=H; else { vec3 H2,D2,B2; hand(-lf,max(up,wv),H2,D2,B2); float u=p.x+.5, dn=.5-p.y, sp=spin?on*step(1.5,ty)*step(ty,3.5):0.; vX=vec3(u,dn,floor(h1(21.7)*3.999)); vec3 A=mix(H2,H,u); vec3 q=A+vec3((u-.5)*.1,.115-dn*.235,.04+.022*sin(uT*7.+u*8.+sd*9.)*(.25+st)); if(ty>2.5&&on>.5) q.y+=.03*sin(uT*13.+u*5.); if(sp>.5){ float w=uT*13.+sd*9.-u*1.1; vec3 r=vec3(cos(w),.12*sin(w*2.),sin(w)); q=H2+vec3(0.,.05,0.)+r*u*.62+vec3(0.,-(dn-.5)*.2,0.); } p=q; n=vec3(0.,.1,1.); } } }
   else if(part>6.5&&part<7.5){ p.z=mix(p.z,position.y<.13?p.z-.2:p.z*.35,st); if(iW.x>.01){ // 站起來走路：大腿打直、兩腳交替
     float th=step(.058,abs(abs(position.x)-.085)), sg=sign(position.x); vec3 q=th>.5?vec3(position.x,mix(.52,.22,clamp((position.z+.03)/.36,0.,1.)),position.y-.2):vec3(position.x,position.y*1.15,position.z-.275); float w=sin(iW.y)*sg*iW.z; q.z-=w*.2*(1.-q.y/.52); q.y+=max(0.,cos(iW.y)*sg)*iW.z*.07*(1.-q.y/.52); p=mix(position,q,iW.x); } }
-  else if(part>7.5&&part<8.5){ p+=vec3(0.,-.2,.03)*low8; p.y+=p.z*i4.y; }
+  else if(part>7.5&&part<8.5){ p+=vec3(0.,-.2,.03)*low8; p.y+=p.z*iW.z; }
   // 身體前傾與起身
   float ln=low*.16+(on*step(ty,1.5)*.07); if(part<6.5||part>8.5&&part<9.5){ p.z+=ln*max(0.,p.y-.25)*1.2; p.y-=low*.035; }
-  float h=iW.x*(.29+.015*abs(cos(iW.y))*iW.z)+st*.17+bo*.07*up*(1.-on)+jp; float sw=sin(beat*.5+ph*.5)*.07*up*(1.-on)+sin(uT*5.+sd*9.)*.05*on*step(2.5,ty)*step(ty,3.5); if(!photo){ p.x+=sw*p.y; if(part>6.5&&part<7.5&&position.y<.13) p.y+=jp; else p.y+=h; } p*=iM.w; float yw=iP.w; if(photo) yw+=.09*sin(uT*.35+sd*20.)+.04*sin(uT*.9+sd*7.); if(photo&&part>6.5&&part<7.5) yw=iP.w+i4.x*.8; c=cos(yw); s=sin(yw); vec3 w=vec3(p.x*c+p.z*s,p.y,-p.x*s+p.z*c)+iP.xyz; vec3 nn=normalize(vec3(n.x*c+n.z*s,n.y,-n.x*s+n.z*c));
+  float h=iW.x*(.29+.015*abs(cos(iW.y))*iW.z)+st*.17+bo*.07*up*(1.-on)+jp; float sw=sin(beat*.5+ph*.5)*.07*up*(1.-on)+sin(uT*5.+sd*9.)*.05*on*step(2.5,ty)*step(ty,3.5); if(!photo){ p.x+=sw*p.y; if(part>6.5&&part<7.5&&position.y<.13) p.y+=jp; else p.y+=h; } p*=iM.w; float yw=iP.w; if(photo) yw+=.09*sin(uT*.35+sd*20.)+.04*sin(uT*.9+sd*7.); if(photo&&part>6.5&&part<7.5) yw=iP.w+iW.y*.8; c=cos(yw); s=sin(yw); vec3 w=vec3(p.x*c+p.z*s,p.y,-p.x*s+p.z*c)+iP.xyz; vec3 nn=normalize(vec3(n.x*c+n.z*s,n.y,-n.x*s+n.z*c));
   // 顏色
   float wd=iS.w; bool lsv=wd>9.5; vec3 sk=i2; vec3 col=slot<.5?i1:slot<1.5?i2:slot<2.5?i3:slot<3.5?i6:slot<4.5?i4:slot<5.5?vec3(0.):slot<6.5?i5:slot<7.5?vec3(.018,.018,.022):slot<8.5?vec3(.78,.77,.72):slot<9.5?vec3(.22,.23,.25):slot<10.5?(abs(iS.x-6.)<.1?i5:i1):(lsv?(abs(iS.x-6.)<.1?i5:i1):i2);
   if(slot>4.5&&slot<5.5){ float q=mod(wd,10.); col=q<.5?vec3(.05,.075,.14):q<1.5?vec3(.012,.013,.018):q<2.5?vec3(.42,.33,.22):q<3.5?vec3(.13,.2,.34):vec3(.5,.5,.5); }
@@ -106,15 +107,17 @@ export class Crowd {
     const S = st.seats.filter((s) => !rz.some((q) => { const [f, l] = loc(s, q); return Math.abs(l) < 7.6 && f > -4.4 && f < 3; })); const bud = Math.min(S.length, max + low), want = Math.round(bud * fill), /* 坐滿程度照當場進場人數；裝置畫不下全部座位時等比例縮小 */ key = (s) => s.row * 0.05 + (s.z0 === 'up' ? 1.2 : s.z0 === 'in' ? 0 : 0.45) + ((((s.x * 13.7 + s.z * 7.3) % 1) + 1) % 1) * 1.5; // 前排與應援區優先坐滿
     const ord = rng.shuffle(S.map((_, i) => i)).sort((a, b) => key(S[a]) - key(S[b])).slice(0, want), L = ord.map((i) => S[i]); const shots = this.photos(st, rng, q < 2, loc, S); for (const s of shots) if (s.seat) { const i = L.indexOf(s.seat); if (i >= 0) L.splice(i, 1); }
     const WK = walk ? new Walkers(st, L, Math.min(walk, Math.round(want * 0.05)), rng, rz, loc) : null; if (WK) { const X = new Set(WK.list.map((w) => w.s)); for (let i = L.length - 1; i >= 0; i--) if (X.has(L[i])) L.splice(i, 1); }
-    const near = new Set(L.slice().sort((a, b) => (a.z0 === 'up') - (b.z0 === 'up') || a.row - b.row).slice(0, max)); // 近的用完整模型，其餘用極簡模型補滿
-    const G = new Map(), put = (k, d, o, z) => { const q = k + d + z; if (!G.has(q)) G.set(q, { k, d, L: [] }); G.get(q).L.push(o); }; this.lod = [0, 0, 0]; const sec = (s) => (s.z0 === 'ofR' ? 'a' : s.z0 === 'ofL' ? 'b' : Math.abs(Math.atan2(s.x, s.z + 6)) < 0.95 ? 'c' : s.x > 0 ? 'd' : 'e'); // 依區域分批，鏡頭外的整批不畫
-    for (const s of L) { const d = !near.has(s) ? -1 : s.z0 === 'up' ? 0 : s.z0 === 'in' ? (s.row < NR[q][0] ? 2 : s.row < NR[q][1] ? 1 : 0) : s.row < NR[q][2] ? 1 : 0, o = this.fan(rng, s, rng.chance(homeOdds(s)) ? 0 : 1, H, A); let k = o.kind; if (d < 0) { put('low', -1, o, sec(s)); this.nl = (this.nl || 0) + 1; continue; } if (d < 2) k = { spiky: 'short', bald: 'short', bun: 'bob', twin: 'pony', caplong: 'cap' }[k] || k; if (!d && k === 'bucket') k = 'cap'; put(k, d, o, sec(s)); this.lod[d]++; }
-    for (const s of shots) { const o = this.fan(rng, s, s.side, H, A); o.m = [rng.next(), s.side, 3, rng.f(1.2, 1.34)]; o.kind = 'photo'; o.r = s.r; o.tw = s.tw; o.pt = s.pt; put('photo', 2, o, s.side); }
-    if (WK) for (const w of WK.list) { const o = this.fan(rng, w.s, rng.chance(homeOdds(w.s)) ? 0 : 1, H, A); o.kind = { spiky: 'short', bald: 'short', bun: 'long', twin: 'long', pony: 'long', bob: 'long', curly: 'short', caplong: 'cap', bucket: 'cap' }[o.kind] || o.kind; o.m[2] = 0; o.w = w; o.r = w.s.r; put(o.kind, q > 1 ? 1.5 : 1, o, 'w'); }
+    const fans = L.map((s) => this.fan(rng, s, rng.chance(homeOdds(s)) ? 0 : 1, H, A)), ph = shots.map((s) => { const o = this.fan(rng, s, s.side, H, A); o.m = [rng.next(), s.side, 3, rng.f(1.2, 1.34)]; o.r = s.r; o.w = [0, s.tw, s.pt]; return o; }); // 拍照的人：iW 改放腿的方向與鏡頭俯仰
+    const wf = WK ? WK.list.map((w) => { const o = this.fan(rng, w.s, rng.chance(homeOdds(w.s)) ? 0 : 1, H, A); o.kind = { spiky: 'short', bald: 'short', bun: 'long', twin: 'long', pony: 'long', bob: 'long', curly: 'short', caplong: 'cap', bucket: 'cap' }[o.kind] || o.kind; o.m[2] = 0; o.w = w; o.r = w.s.r; return o; }) : [];
     const e = st.S || {}, v4 = (...q) => ({ value: new THREE.Vector4(...q) }); this.u = { uT: { value: 0 }, uB: { value: 0 }, uC: { value: new THREE.Vector2(0.2, 0.2) }, uM0: v4(0, -99, 0, 0), uM1: v4(0, -99, 0, 0), uQ0: v4(0, -99, 0, 0), uQ1: v4(0, -99, 0, 0), uL: { value: new THREE.Vector3(0, 1.2, -9) }, uSd: { value: new THREE.Vector3(...(e.sd || [0.3, 1, 0.4])).normalize() }, uSun: { value: new THREE.Vector3(...rgb(e.sun || '#ffffff')).multiplyScalar((e.si || 2.4) / 3.1) }, uAmb: { value: new THREE.Vector3(...rgb(e.hs || '#dddddd')).multiplyScalar((e.hi || 1.5) / 3.0 * (st.time === 'night' ? 1.55 : st.time === 'dome' ? 1.3 : 1.1)) }, fogColor: { value: new THREE.Color(e.fog || '#8899aa') }, fogNear: { value: 200 }, fogFar: { value: 900 }, uTw: { value: (this.tw = towels(home, away)) }, uW: { value: -1 }, uR: { value: 0 }, uP1: v4(0, 0, 0, 1), uP2: v4(0, 0, 0, 1) };
-    this.mat = new THREE.ShaderMaterial({ uniforms: this.u, vertexShader: VERT, fragmentShader: FRAG, side: THREE.DoubleSide }); this.mesh = new THREE.Group(); this.geos = []; this.n = 0; this.tri = 0;
-    for (const { k, d, L: q } of G.values()) { const g = k === 'photo' ? fanGeo('cap', 2, true) : fanGeo(k, d === 1.5 ? 2 : d), n = q.length, dyn = d === 1.5 || q[0].w, bs = new THREE.Box3().setFromPoints(q.map((o) => new THREE.Vector3(o.x, o.y + 0.8, o.z))); if (!dyn) g.setAttribute('iW', new THREE.InstancedBufferAttribute(new Uint8Array(n * 3), 3)); const set = (nm, c, f) => { const b = new Float32Array(n * c); q.forEach((o, i) => b.set(f(o), i * c)); g.setAttribute(nm, new THREE.InstancedBufferAttribute(b, c)); }; set('iP', 4, (o) => [o.x, o.y, o.z, o.r]); set('iM', 4, (o) => o.m); set('iS', 4, (o) => o.s); o6.forEach((c, i) => set('i' + (i + 1), 3, (o) => (k === 'photo' && i === 3 ? [o.tw, o.pt, 0] : rgb(o[c])))); // 拍照的人沒有加油棒，這一欄改放腿的方向與鏡頭俯仰
-      g.instanceCount = n; g.boundingSphere = bs.getBoundingSphere(new THREE.Sphere()); g.boundingSphere.radius += 1.6; const m = new THREE.Mesh(g, this.mat); this.mesh.add(m); if (dyn) { set('iW', 3, () => [0, 0, 0]); g.attributes.iP.setUsage(THREE.DynamicDrawUsage); g.attributes.iW.setUsage(THREE.DynamicDrawUsage); m.frustumCulled = false; (this.wg ||= []).push([g, q.map((o) => o.w)]); } else this.geos.push(g); this.n += n; this.tri += (g.index.count / 3) * n; }
+    this.mat = new THREE.ShaderMaterial({ uniforms: this.u, vertexShader: VERT, fragmentShader: FRAG, side: THREE.DoubleSide }); this.mat.defaultAttributeValues.iW = [0, 0, 0]; this.mesh = new THREE.Group(); this.geos = []; this.Q = LQ[q]; this.bias = 1; this.n = fans.length + ph.length + wf.length;
+    // 依位置分格：同一格的人在資料裡排在一起
+    const C = new Map(); fans.forEach((o) => { const k = Math.floor(o.x / CELL) * 1000 + Math.floor(o.z / CELL) + (o.y > 9 ? 0.5 : 0); if (!C.has(k)) C.set(k, []); C.get(k).push(o); }); const ord2 = [...C.values()].flat(), n = ord2.length; this.F = new Float32Array(n * 8); this.U8 = new Uint8Array(n * 28); this.U32 = new Uint32Array(this.U8.buffer); this.bk = new Uint8Array(n * 5); this.B = []; const ix = new Map();
+    const bucket = (k, d) => { const q = k + d; if (!ix.has(q)) { ix.set(q, this.B.length); this.B.push({ k, d, cap: 0, n: 0 }); } return ix.get(q); }; let i = 0; this.cells = [...C.values()].map((q) => { const c = { a: i, b: i + q.length, l: -1, w: -1 }, bs = new THREE.Box3(); for (const o of q) { this.pack(o, i, this.F, this.U8); bs.expandByPoint(TMP.set(o.x, o.y + 0.75, o.z)); for (let l = 0; l < 5; l++) { const j = bucket(l < 2 ? 'low' : KL[l - 2][o.kind] || o.kind, l - 2); this.bk[i * 5 + l] = j; this.B[j].cap++; } i++; } const S2 = bs.getBoundingSphere(new THREE.Sphere()); c.x = S2.center.x; c.y = S2.center.y; c.z = S2.center.z; c.r = S2.radius + 1.1; return c; });
+    for (const b of this.B) this.bucketG(b, fanGeo(b.k, b.d)); this.cnt = new Float32Array(5); this.age = 0;
+    // 拿大砲的人（兩側各一群）與會走動的人
+    for (const side of [0, 1]) { const q = ph.filter((o) => o.m[1] === side); if (!q.length) continue; const b = { cap: q.length, n: q.length }; this.bucketG(b, fanGeo('cap', 2, true), true); q.forEach((o, j) => { this.pack(o, j, b.f.array, b.u.array); b.w.array.set(o.w, j * 3); }); b.g.instanceCount = b.n; b.g.boundingSphere = new THREE.Box3().setFromPoints(q.map((o) => new THREE.Vector3(o.x, o.y + 0.8, o.z))).getBoundingSphere(new THREE.Sphere()); b.g.boundingSphere.radius += 1.6; b.m.frustumCulled = true; b.m.visible = true; }
+    this.WB = []; if (wf.length) { this.wF = new Float32Array(wf.length * 8); this.wU = new Uint8Array(wf.length * 28); this.wU32 = new Uint32Array(this.wU.buffer); wf.forEach((o, j) => this.pack(o, j, this.wF, this.wU)); for (const k of new Set(wf.map((o) => o.kind))) { const b = { cap: 0, n: 0, L: [] }; wf.forEach((o, j) => { if (o.kind === k) { b.cap++; b.L.push([o.w, j]); } }); this.bucketG(b, fanGeo(k, q > 1 ? 2 : 1), true); this.WB.push(b); } }
     this.wk = WK; this.shots = shots.length; this.spots = [0, 1].map((k) => { const q = st.stage?.[k ? 'L' : 'R'], T = []; if (q) for (const [r0, d0, d1] of [[3, 12, 24], [2, 10, 40], [0, 8, 99]]) { for (const s of L) { if (s.z0 !== 'in' || s.row < r0 || s.row > 4 || homeOdds(s) !== 1 - k || Math.abs(Math.atan2(s.x, s.z + 6)) < 0.95) continue; const l = Math.abs(loc(s, q)[1]); if (l > d0 && l < d1 && !rz.some((o) => o !== q && Math.abs(loc(s, o)[1]) < 12 && Math.abs(loc(s, o)[0]) < 14)) T.push(s); } if (T.length > 5) break; } return T; }); // 拍觀眾反應用的位置
     this.cheer = [0.2, 0.2]; this.tc = [0.2, 0.2]; this.md = [{ k: 0, e: -9, p: 0 }, { k: 0, e: -9, p: 0 }]; this.look = new THREE.Vector3(0, 1.2, -9); this.lk = this.look.clone();
   }
@@ -144,9 +147,33 @@ export class Crowd {
   calm() { for (const i of [0, 1]) { this.md[i].e = -9; this.mood(i, 0, 0, 0, 0); } }
   watch(x, y, z) { this.lk.set(x, y, z); } // 大家看向哪裡
   wave() { this.wt = 0; }
-  walk(dt) { if (!this.wk) return; this.wk.update(dt, this.md.some((m) => m.k && this.u.uT.value < m.e)); for (const [g, W] of this.wg || []) { const p = g.attributes.iP, w = g.attributes.iW; W.forEach((q, i) => { p.setXYZW(i, q.x, q.y, q.z, q.r); w.setXYZ(i, q.up, q.ph, q.amp); }); p.needsUpdate = w.needsUpdate = true; } }
+  // 一位球迷的資料：8 個浮點數（位置、方向、隨機值、側、道具、大小）＋ 28 位元組（花樣與六個顏色）
+  pack(o, i, F, U) { F.set([o.x, o.y, o.z, o.r], i * 8); F.set(o.m, i * 8 + 4); U.set(o.s, i * 28); o6.forEach((c, j) => { const v = rgb(o[c]); for (let k = 0; k < 3; k++) U[i * 28 + 4 + j * 4 + k] = Math.round(Math.sqrt(v[k]) * 255); }); }
+  bucketG(b, g, walk = false) {
+    const f = (b.f = new THREE.InstancedInterleavedBuffer(new Float32Array(b.cap * 8), 8)), u = (b.u = new THREE.InstancedInterleavedBuffer(new Uint8Array(b.cap * 28), 28)), I = (q, k, o, nm) => new THREE.InterleavedBufferAttribute(q, k, o, nm); b.u32 = new Uint32Array(u.array.buffer); f.setUsage(THREE.DynamicDrawUsage); u.setUsage(THREE.DynamicDrawUsage); g.setAttribute('iP', I(f, 4, 0)); g.setAttribute('iM', I(f, 4, 4)); g.setAttribute('iS', I(u, 4, 0)); for (let i = 0; i < 6; i++) g.setAttribute('j' + (i + 1), I(u, 3, 4 + i * 4, true)); if (walk) { b.w = new THREE.InstancedBufferAttribute(new Float32Array(b.cap * 3), 3).setUsage(THREE.DynamicDrawUsage); g.setAttribute('iW', b.w); }
+    g.instanceCount = 0; b.g = g; b.tri = g.index.count / 3; const m = (b.m = new THREE.Mesh(g, this.mat)); m.frustumCulled = false; m.visible = false; m.matrixAutoUpdate = false; this.mesh.add(m); this.geos.push(g);
+  }
+  put(b, F, U, i) { const j = b.n++, f = b.f.array, u = b.u32, p = j * 8, q = i * 8, a = j * 7, c = i * 7; for (let k = 0; k < 8; k++) f[p + k] = F[q + k]; for (let k = 0; k < 7; k++) u[a + k] = U[c + k]; }
+  flush(b) { b.g.instanceCount = b.n; b.m.visible = b.n > 0; if (!b.n) return; for (const [q, k] of [[b.f, 8], [b.u, 28]]) { q.clearUpdateRanges(); q.addUpdateRange(0, b.n * k); q.needsUpdate = true; } if (b.w) b.w.needsUpdate = true; }
+  // 每格畫面更新前呼叫：看哪些格子在鏡頭裡、要用多細的模型。有新格子入鏡才重新整理，鏡頭不動就完全不花時間
+  cull(cam, vh) {
+    if (!this.mesh.visible) return; cam.updateMatrixWorld(); FR.setFromProjectionMatrix(PM.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)); const E = cam.matrixWorld.elements, x = E[12], y = E[13], z = E[14], K = (vh * 1.25) / (2 * Math.tan((cam.fov * Math.PI) / 360)); this.age++; let dirty = false, idle = false;
+    const T = this.Q.px, P = FR.planes, inside = (c, m) => { for (let i = 0; i < 6; i++) { const p = P[i], n = p.normal; if (n.x * c.x + n.y * c.y + n.z * c.z + p.constant < -c.r - m) return false; } return true; }, lod = (c, bias) => { const px = K / Math.max(2, Math.sqrt((c.x - x) ** 2 + (c.y - y) ** 2 + (c.z - z) ** 2) - c.r * 0.5) / bias; return px > T[3] ? 4 : px > T[2] ? 3 : px > T[1] ? 2 : px > T[0] ? 1 : 0; };
+    for (const c of this.cells) { if (inside(c, 0)) { if (c.l < 0 || lod(c, this.bs * 1.12) > c.l) { dirty = true; break; } } else if (c.l >= 0) idle = true; } if (dirty || (idle && this.age > 40)) this.fill(inside, lod); this.walkers(K, x, y, z);
+  }
+  tune(k) { this.bias = clamp(this.bias * k, 1, 3); for (const c of this.cells) c.l = -1; } // 裝置跟不上時整體降精細度，順了再調回來
+  fill(inside, lod) {
+    this.age = 0; let bs = this.bias; const N = this.cnt; for (let it = 0; it < 8; it++, bs *= 1.25) { N.fill(0); for (const c of this.cells) { c.l = inside(c, 5) ? lod(c, bs) : -1; if (c.l >= 0) N[c.l] += c.b - c.a; } let t = 0; for (let i = 0; i < 5; i++) t += N[i] * LT[i]; this.tri = t; if (t <= this.Q.tri) break; } this.bs = bs; // 超過三角形預算就整體降一級
+    const { B, F, U32, bk } = this; for (const b of B) b.n = 0; for (const c of this.cells) if (c.l >= 0) for (let i = c.a; i < c.b; i++) this.put(B[bk[i * 5 + c.l]], F, U32, i); for (const b of B) this.flush(b);
+  }
+  // 走動的人：每格重新整理入鏡的那幾位
+  walkers(K, x, y, z) { for (const b of this.WB) { b.n = 0; for (const [w, i] of b.L) { if (w.y < -40 || K / Math.sqrt((w.x - x) ** 2 + (w.y - y) ** 2 + (w.z - z) ** 2) < 7) continue; WS.center.set(w.x, w.y + 0.9, w.z); if (!FR.intersectsSphere(WS)) continue; const p = b.n * 8, q = b.n * 3, f = b.f.array, W = b.w.array; this.put(b, this.wF, this.wU32, i); f[p] = w.x; f[p + 1] = w.y; f[p + 2] = w.z; f[p + 3] = w.r; W[q] = w.up; W[q + 1] = w.ph; W[q + 2] = w.amp; } if (b.n || b.m.visible) this.flush(b); } }
+  walk(dt) { this.wk?.update(dt, this.md.some((m) => m.k && this.u.uT.value < m.e)); }
   update(dt, beat) { const u = this.u; u.uT.value += dt; this.walk(dt); u.uB.value = beat; for (const i of [0, 1]) this.cheer[i] += (this.tc[i] - this.cheer[i]) * Math.min(1, dt * 1.6); u.uC.value.set(...this.cheer); this.look.lerp(this.lk, 1 - Math.exp(-7 * dt)); u.uL.value.copy(this.look); if (this.wt != null) { this.wt += dt; u.uW.value = -3.4 + this.wt * 1.5; if (this.wt > 4.6) { this.wt = null; u.uW.value = -1; } } }
-  dispose() { for (const g of this.geos) g.dispose(); for (const [g] of this.wg || []) g.dispose(); this.mat.dispose(); this.tw.dispose(); }
+  dispose() { for (const g of this.geos) g.dispose(); this.mat.dispose(); this.tw.dispose(); }
 }
-// 前幾排用細緻模型：[近看, 中等, 外野中等]，依畫質
-const NR = [[0, 2, 0], [0, 4, 1], [4, 9, 3]], o6 = ['c1', 'c2', 'c3', 'c4', 'c5', 'c6'];
+const o6 = ['c1', 'c2', 'c3', 'c4', 'c5', 'c6'], CELL = 7, TMP = new THREE.Vector3(), FR = new THREE.Frustum(), PM = new THREE.Matrix4(), WS = new THREE.Sphere(new THREE.Vector3(), 1.4);
+// 精細度 0 極遠 1 遠 2 簡化 3 中等 4 近看：各級的三角形數，與用到哪一級的畫面高度門檻（像素）、三角形預算（依畫質）
+const LT = [20, 82, 215, 470, 930], LQ = [{ px: [11, 24, 80, 300], tri: 70000 }, { px: [9, 20, 58, 190], tri: 170000 }, { px: [8, 17, 46, 130], tri: 420000 }];
+// 簡化模型共用的髮型
+const KL = [{ spiky: 'short', bald: 'short', bun: 'bob', twin: 'pony', caplong: 'cap', bucket: 'cap' }, { spiky: 'short', bald: 'short', bun: 'bob', twin: 'pony', caplong: 'cap' }, {}];

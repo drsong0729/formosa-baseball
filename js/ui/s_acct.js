@@ -51,4 +51,4 @@ reg('ach', {
     return `<main class="scr"><div class="in"><p class="mut">${CL.signed() ? '紀錄與成就已跟著你的帳號保存在雲端。' : '你是一日球迷，紀錄與成就只存在這台裝置。'}</p><div class="tabs mt">${tb('ach', '成就')}${tb('rec', '紀錄')}</div>${h}</div></main>`; },
   on: { tab: (app, b, v) => { app.p.tab = v; app.render(); } },
 });
-void modal;
+

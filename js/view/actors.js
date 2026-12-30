@@ -97,8 +97,7 @@ function sweat(a, k, dt, wipe) {
   a.sw.children.forEach((m, i) => { const [th, o] = a.swp[i], u = (a.swt + o) % 1, on = clamp(n - i, 0, 1), s = u < 0.12 ? u / 0.12 : u > 0.9 ? (1 - u) / 0.1 : 1, f = clamp((u - 0.78) / 0.22, 0, 1), y = 0.03 - 0.25 * smooth(Math.min(1, u / 0.78)), R = 0.312, r = Math.sqrt(Math.max(0.01, R * R - y * y)); m.position.set(Math.sin(th) * r, 0.302 + y - f * f * 0.3, Math.cos(th) * r); m.scale.setScalar(0.021 * on * s * (0.85 + a.swk * 0.35)); m.visible = on * s > 0.02; });
 }
 export class Cast {
-  constructor(scene, core, { get, colors, texK = 0.5, outline = true, shadow = false, det = 1 }) { Object.assign(this, { scene, core, get, texK, outline, shadow, det }); this.map = new Map(); this.sides = core.gs.sides; this.bat = new LooseBat(scene); this.mask = new LooseMask(scene); this.gone = new Map(); this.v3 = new THREE.Vector3(); void colors; }
-  teamOf(pid) { const p = this.get(pid); return p.team; }
+  constructor(scene, core, { get, colors, texK = 0.5, outline = true, shadow = false, det = 1 }) { Object.assign(this, { scene, core, get, texK, outline, shadow, det }); this.map = new Map(); this.sides = core.gs.sides; this.bat = new LooseBat(scene); this.mask = new LooseMask(scene); this.gone = new Map(); this.v3 = new THREE.Vector3();  }
   make(pid, kind = 'player') { const k = pid + kind; if (this.map.has(k)) return this.map.get(k); const p = this.get(pid), t = this.sideTeam(pid), home = t === this.sides[1].team; const a = new Actor({ pid, look: p.look, lefty: p.throws === 'L', kind, team: t, home, num: p.num, name: p.name, texK: this.texK, outline: this.outline, shadow: this.shadow, det: this.det }).addTo(this.scene); a.sty = styleOf(p); a.pos0 = p.pos; a.show(false); this.map.set(k, a); return a; }
   sideTeam(pid) { for (const s of [0, 1]) if (this.core.gs.used[s].includes(pid) || this.core.gs.sides[s].order.some((o) => o.pid === pid)) return this.core.gs.sides[s].team; return this.get(pid).team; }
   extra(id, o) { if (this.map.has(id)) return this.map.get(id); const a = new Actor({ pid: null, texK: this.texK, outline: this.outline, det: this.det, ...o }).addTo(this.scene); this.map.set(id, a); return a; }
@@ -210,7 +209,7 @@ export class Cast {
       const a = this.make(pid); use.add(a); this.gone.delete(a); a.role = 'run'; const ran = C.runners.some((r) => r.pid === pid); a.gear(ran ? 'run' : 'cap'); a.pl.mir = 1; a.y = 0; const R = tA < 0 ? 2.6 : tA < 2.4 ? 1.35 : 1.2, [x, z] = this.spot(i, n, R, tA >= 0); if (!a.vis || a.hz !== H) { a.hz = H; a.show(true); a.setPos(x, z, Math.atan2(-x, -z)); a.ox = a.oz = 0; a.pa = this.spotA(i, n, false); a.pr0 = R; }
       const ta = this.spotA(i, n, tA >= 0), da = ta - a.pa, sp = Math.min(Math.abs(da), 2.3 * dt); a.pa += Math.sign(da) * sp; const rr = Math.max(R, Math.abs(da) > 0.35 ? 1.75 : 0); a.pr0 += clamp(rr - a.pr0, -2.4 * dt, 2.4 * dt); a.x = Math.sin(a.pa) * a.pr0; a.z = Math.cos(a.pa) * a.pr0; // 沿著圓弧走，不會從打者身上穿過去
       const mv = Math.abs(da) > 0.05; a.r = angLerp(a.r, Math.atan2(hero.x - a.x, hero.z - a.z), 1 - Math.exp(-9 * dt)); const turn = tA >= 0.5 && tA < 2.4 && Math.floor((tA - 0.5) / 0.48) === i; a.pl.speed = 2.4; a.pl.play(mv ? 'walk' : tA < 0 ? (i % 3 === 1 ? 'joy' : i % 3 === 2 ? 'clapup' : 'wave') : turn ? 'high5' : tA < 2.4 ? 'clapup' : 'joy', { blend: 0.16 }); a.y = tA > 2.4 ? Math.abs(Math.sin(tA * 5.6 + i * 1.3)) * 0.22 : 0; a.face(1, 0.5); a.update(dt); a.ch.lx *= 0.85; a.ch.ly *= 0.85;
-    }); void T;
+    });
   }
   // 圍在本壘旁的位置：等待時站在本壘後方的弧線上，讓出三壘線；打者踩上本壘後圍成一圈，面向鏡頭那側留空
   spotA(i, n, ring) { const q = (i + 0.5) / Math.max(1, n); return ring ? -3.45 + 4.38 * q : -1.05 + 2.3 * q; }

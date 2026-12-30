@@ -167,7 +167,7 @@ function venue(rng, home) {
   return TEAMS[home].home;
 }
 export const dateOf = (L, d = L.day) => { const x = new Date(L.year, 2, 27); x.setDate(x.getDate() + d); return x; };
-export const isNight = (L, g) => { const w = dateOf(L, g.d).getDay(); return !(w === 0 || w === 6) || g.id % 3 === 0; };
+
 
 // ── 比賽設定與結算 ─────────────────────────
 export function sideOf(L, t, { sp } = {}) {
@@ -250,7 +250,7 @@ function homeGate(L, g) {
 }
 
 // ── 逐日推進 ─────────────────────────────
-export const todays = (L) => L.sched.filter((g) => g.d === L.day && !g.done);
+
 export function nextUserGame(L) { const t = L.mode === 'career' ? L.players[L.me]?.team : L.ut; return L.sched.find((g) => !g.done && (g.h === t || g.a === t)); }
 export const nextAny = (L) => L.sched.find((g) => !g.done);
 
@@ -286,9 +286,7 @@ function monthly(L) {
 export function settleMonths(L, n) { for (let i = 0; i < n; i++) monthly(L); }
 
 // 模擬到指定條件：skip 為保留不模擬的比賽 id
-export function simDay(L, skipId = null) {
-  const gs = todays(L); for (const g of gs) if (g.id !== skipId) simGame(L, g);
-}
+
 export function advanceTo(L, { stopBefore = null, untilHalf = false, days = 0 } = {}) {
   const end = days ? L.day + days : 1e9; let n = 0;
   while (true) {

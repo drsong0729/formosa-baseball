@@ -63,7 +63,6 @@ export class MatchAudio {
   stopCheer(f = 0.3) { this.ck = (this.ck || 0) + 1; this.S.ch?.stop(f); this.S.ch = null; }
   // 兩好球：守備方的現場喇叭喊一句、球迷接一句。同一打席輪流：再來一個好球 → 便當便當（一壘有人且未滿兩出局再加一組雙殺）→ 休息一球 → 重來
   two(ft, wait = 1) { const n = (this.dn = (this.dn ?? -1) + 1) % 3; this.twoEnd(); if (this.sc !== 'play' || n === 2) return; const gs = this.core.gs, L = n ? ['bento', 'miss', 'mochi', 'kout'] : ['more1', 'kohim', 'more2', 'kohim2', 'kolong', 'kolong2']; if (n && gs.bases[0] && gs.outs < 2) L.push('fruit', 'dp'); this.dc = { L, i: 0, t: -Math.max(wait, (this.vEnd || 0) - this.S.ctx.currentTime + 0.35), nx: 0, ft, go: n ? 2.5 : 2.8, all: L.reduce((a, k) => a + DL[k], 0) }; }
-  twoLeft() { const q = this.dc; return q ? q.all - q.t : 0; }
   twoHold() { const q = this.dc; return !!q && q.all - q.t > q.go; } // 電腦投手等到快喊完才抬腿，最後一聲剛好跟著球進壘
   twoEnd(f = 0) { const q = this.dc; if (!q) return; this.dc = null; if (f) { q.end = true; q.s?.stop(f); } } // 這一球結束：正在喊的這句喊完，後面的不再播；只有離開比賽才會切斷（f＞0）
   twoRun(dt) {
@@ -95,7 +94,7 @@ export class MatchAudio {
     if (t === 'play') { if (d.code === 'HR') this.at(Math.max(0.1, this.core.hrT), () => this.playEnd(d, bt, ft)); else this.playEnd(d, bt, ft); } if (t === 'over') this.stopCheer(0.6);
   }
   playEnd(d, bt, ft) {
-    const k = d.code, gs = this.core.gs, r = d.ev.runs; const b = this.prev ?? 0, now = gs.score[bt === 0 ? 1 : 0] - gs.score[bt === 0 ? 0 : 1], was = now - r; void b; const wo = d.over && gs.half === 1 && r; let line = null, pr = 2;
+    const k = d.code, gs = this.core.gs, r = d.ev.runs; const b = this.prev ?? 0, now = gs.score[bt === 0 ? 1 : 0] - gs.score[bt === 0 ? 0 : 1], was = now - r;  const wo = d.over && gs.half === 1 && r; let line = null, pr = 2;
     if (wo) { line = k === 'HR' ? 'wohr' : 'wo'; pr = 6; this.crowd('roar3', bt, 1.2); } else if (k === '1B') { line = ['s1', 's2', 's3']; if (!this.hitS) this.crowd('roar2', bt); } else if (k === '2B') { line = ['d1', 'd2']; pr = 3; this.crowd('roar2', bt, 1.15); } else if (k === '3B') { line = 't1'; pr = 3; this.crowd('roar3', bt); } else if (d.ev.po >= 2) { line = ['dp1', 'dp2']; pr = 3; this.crowd('roar2', ft); } else if (k === 'FO') line = ['fo1', 'fo2']; else if (k === 'LO') line = 'lo'; else if (k === 'PO') line = 'po'; else if (k === 'GO') line = ['gr1', 'gr2']; else if (k === 'FC') line = 'fc'; else if (k === 'SF') { line = 'sf'; pr = 3; } else if (k === 'SH') line = 'sh'; if (line && k !== 'HR') this.tv(line, pr, 0.25);
     if (r && !wo && k !== 'SF') { const s = was < 0 && now === 0 ? 'tie' : was <= 0 && now > 0 ? 'lead' : was > 0 && r > 1 ? 'more' : k === 'HR' ? null : 'run1'; if (s) this.tv(s, 2.5, k === 'HR' ? 4.4 : 1.8); this.at(1.2, () => { this.S.play('cr', bt === 0 ? 'score' : 'nice', { bus: this.S.cd, g: bt === 0 ? 0.9 : 0.6, rev: 0.3 }); }); } if (!d.over && gs.outs >= 3 && Math.random() < 0.5) this.tv('swap', 1, 1.9);
   }

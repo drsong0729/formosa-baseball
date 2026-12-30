@@ -38,7 +38,7 @@ export const accList = async (a) => (await google()).accList(a); export const ac
 
 // ── 同步 ──
 let line = Promise.resolve(); const inLine = (f) => { const p = line.then(f, f); line = p.catch(() => {}); return p; };
-const clean = (m) => { const { base, dirty, remote, ...o } = m; void base; void dirty; void remote; return JSON.parse(JSON.stringify(o)); };
+const clean = (m) => { const { base, dirty, remote, ...o } = m;    return JSON.parse(JSON.stringify(o)); };
 export const pull = () => inLine(async () => {
   if (!drv) return; set({ sync: 'busy' }); try {
     const D = (await drv.get('acct')) || { metas: {} }, L = SV.rawMeta(), C = D.metas || {}; for (const s of new Set([...Object.keys(L), ...Object.keys(C)])) { const l = L[s], c = C[s]; if (!c) { if (l && !l.dirty) l.dirty = 1; continue; } if (!l || (c.ver !== l.base && !l.dirty) || (c.ver !== l.base && c.at > l.at)) { if (l?.dirty && !l.del && !c.del) { l.clash = 1; continue; } if (c.del) L[s] = { ...c, base: c.ver }; else L[s] = { ...c, base: c.ver, remote: 1 }; } }
@@ -56,7 +56,7 @@ async function pushAll() {
     const pr = D.prof ? SV.mergeProf(P, D.prof) : { ach: P.ach, rec: P.rec }; await drv.put('acct', { metas: C, prof: pr, at: Date.now(), v: 1 }); const now = SV.prof(); SV.putProf({ ...SV.mergeProf(now, pr), dirty: JSON.stringify(now.rec) === JSON.stringify(P.rec) && Object.keys(now.ach).length === Object.keys(P.ach).length ? 0 : 1 }); set({ sync: 'ok', at: Date.now(), err: '' }); return true;
   } catch (e) { console.warn('同步', e); set({ sync: 'err', err: msg(e) }); return false; }
 }
-let tm = 0; export function mark(slot, ms = 12000) { if (!drv) return; void slot; clearTimeout(tm); tm = setTimeout(() => inLine(pushAll), slot === '*' ? 600 : ms); }
+let tm = 0; export function mark(slot, ms = 12000) { if (!drv) return;  clearTimeout(tm); tm = setTimeout(() => inLine(pushAll), slot === '*' ? 600 : ms); }
 export const flush = () => { clearTimeout(tm); return inLine(pushAll); };
 // 只有摘要、內容還在雲端的存檔：開啟時才下載
 export async function fetchSlot(slot) {
@@ -64,5 +64,5 @@ export async function fetchSlot(slot) {
 }
 export async function wipeCloud() { if (!drv) return; await inLine(async () => { const D = await drv.get('acct'); for (const [s, m] of Object.entries(D?.metas || {})) for (let i = 0; i < (m.n || 0); i++) await drv.del(`sv-${s}-${i}`); await drv.del('acct'); if (acct.kind === 'google') await (await google()).accDel().catch(() => {}); }); SV.clearNs(acct.ns); tell(); }
 // 舊版雲端備份（三個欄位）搬過來，只做一次
-async function oldCloud() { if (await drv.get('acct')) return; for (const s of [1, 2, 3]) { const m = await drv.get('meta' + s); if (!m) continue; const A = SV.allMeta(); if (Object.values(A).some((x) => x.name === m.name && x.mode === m.mode && x.at >= m.at - 60000)) continue; let t = ''; for (let i = 0; i < m.n; i++) { const d = await drv.get(`s${s}-${i}`); if (!d || d.ver !== m.ver) { t = ''; break; } t += d.d; } if (!t) continue; let k = m.mode === 'career' ? SV.freeCareer() : A.gm ? null : 'gm'; if (!k) { let i = 1; while (A['x' + i]) i++; k = 'x' + i; } const { n, ver, ...q } = m; void n; void ver; SV.putText(k, SV.unb64(t), { ...q, dirty: 1 }); } }
+async function oldCloud() { if (await drv.get('acct')) return; for (const s of [1, 2, 3]) { const m = await drv.get('meta' + s); if (!m) continue; const A = SV.allMeta(); if (Object.values(A).some((x) => x.name === m.name && x.mode === m.mode && x.at >= m.at - 60000)) continue; let t = ''; for (let i = 0; i < m.n; i++) { const d = await drv.get(`s${s}-${i}`); if (!d || d.ver !== m.ver) { t = ''; break; } t += d.d; } if (!t) continue; let k = m.mode === 'career' ? SV.freeCareer() : A.gm ? null : 'gm'; if (!k) { let i = 1; while (A['x' + i]) i++; k = 'x' + i; } const { n, ver, ...q } = m;   SV.putText(k, SV.unb64(t), { ...q, dirty: 1 }); } }
 document.addEventListener?.('visibilitychange', () => { if (document.hidden && drv) flush(); });
