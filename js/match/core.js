@@ -946,7 +946,10 @@ export class MatchCore {
     if (n === 'batter') { this.poN = 0; if (this.hook && this.hook('batter') === true) return; this.nextBatter(); return; }
     this.syncRunners(); this.bat.act = 'stance'; this.bunt = false; this.stealReq = {}; this.play = null; this.sel = null; if (this.derby) { this.ball.mode = 'held'; this.ball.hold = this.f.P; this.ball.path = null; return this.set('between'); } this.wait = this.fast ? 0.05 : 0.55; this.rosinAsk(0.05); this.set('between'); this.mound();
   }
-  nextHalf() { this.gs.nextHalf(); this.setupHalf(); this.managePitcher(true); this.setupPA(); this.wait = this.fast ? 0.1 : 2.4; this.ret = null; this.ros = null; this.rosinAsk(0.3); this.set('between'); this.ball.mode = 'held'; this.ball.hold = this.f.P; }
+  nextHalf() { this.halfA(); this.halfB(); }
+  // 分成兩段：換守備陣容、第一位打者上場。中間可以播攻守交換
+  halfA() { this.gs.nextHalf(); this.setupHalf(); this.managePitcher(true); }
+  halfB() { this.setupPA(); this.wait = this.fast ? 0.1 : 2.4; this.ret = null; this.ros = null; this.rosinAsk(0.3); this.set('between'); this.ball.mode = 'held'; this.ball.hold = this.f.P; }
   nextBatter() { this.managePitcher(false); this.setupPA(); this.wait = this.fast ? 0.08 : 1.7; this.rosinAsk(0.15); this.set('between'); this.mound(); }
   managePitcher(inningStart) {
     if (this.keepP) return;

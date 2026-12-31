@@ -66,7 +66,7 @@ export class LooseMask {
   }
 }
 // 出局跑者走回休息室的路線：先離開到界外，再沿著場邊走，要到對側就從本壘後方繞，不穿過場內
-function outWay(x, z, d) {
+export function outWay(x, z, d) {
   const W = [], sd = Math.sign(d.x) || 1, r = Math.hypot(x, z); let s = Math.abs(x) < 3 ? sd : Math.sign(x);
   if (r > 9) { if (z < -27 || (Math.abs(x) < 13 && z < -16)) { s = Math.abs(x) < 9 ? sd : s; W.push([s * 25.5, -29]); } const L = (Math.abs(x) - z) / 2; W.push([s * (Math.min(L, 22) + 6), -Math.min(L, 22) + 6]); }
   else if (Math.abs(x) < 6 && z < 1) W.push([s * 4.6, 2.2]);

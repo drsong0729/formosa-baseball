@@ -53,7 +53,7 @@ export class Bench {
   sideOf(pid) { const C = this.core, b = this.cast.get(pid), p = this.cast.get(C.gs.pitcher()); return b.bats === 'S' ? (p?.throws === 'R' ? 'L' : 'R') : b.bats; }
   // 這隊現在休息室裡該有誰
   who(sd) { const gs = this.core.gs, L = [], add = (p) => p != null && !L.includes(p) && L.push(p), s = gs.sides[sd]; for (const o of s.order) add(o.pid); add(gs.pit[sd]); let n = 0; for (const p of s.bench) if (n < this.nSub && !L.includes(p)) { add(p); n++; } return L; }
-  nextUp(sd, k = 1) { const C = this.core, O = C.gs.sides[sd].order; let i = C.gs.bat === sd ? O.findIndex((o) => o.pid === C.bat?.pid) : -1; if (i < 0) i = (C.gs.bi?.[sd] ?? 0) - (C.gs.bat === sd ? 0 : 1); return O[(((i + k) % O.length) + O.length) % O.length]?.pid; }
+  nextUp(sd, k = 1) { const C = this.core, O = C.gs.sides[sd].order; if (this.lead) return O[(C.gs.bi[sd] + k - 1) % O.length]?.pid; /* 攻守交換中：第一棒先去預備 */ let i = C.gs.bat === sd ? O.findIndex((o) => o.pid === C.bat?.pid) : -1; if (i < 0) i = (C.gs.bi?.[sd] ?? 0) - (C.gs.bat === sd ? 0 : 1); return O[(((i + k) % O.length) + O.length) % O.length]?.pid; }
 
   // ── 每幀（由 Cast.update 呼叫；use 是場上正在用的人） ─────────
   update(dt, use) {
@@ -61,7 +61,7 @@ export class Bench {
     for (const sd of [0, 1]) {
       const D = this.dug[sd]; this.see[sd] = this.vis(D.x, 0, D.z, 8.6) || this.vis(D.door[0], 0, D.door[1], 3); const R = this.rx[sd]; if (R && (R.t -= dt) <= 0) this.rx[sd] = null; const bat = gs.bat === sd && C.state !== 'over' && !C.hrH, dk = bat ? this.nextUp(sd) : null, hole = bat ? this.nextUp(sd, 2) : null;
       for (const pid of this.who(sd)) {
-        const a = cast.make(pid); if (use.has(a)) { if (a.bn) this.leave(a); if (a.dk && a !== this.w?.a) this.offDeck(a, sd); continue; } if (cast.gone.has(a)) continue; if (a.vis && (a.role === 'bat' || a.role === 'run') && !a.bn && !a.dk) continue;
+        const a = cast.make(pid); if (!this.rush && C.f.C?.pid === pid && gs.fld === sd) { if (a.vis && a.role === 'bench') { a.show(false); a.bn = null; } continue; } /* 正在蹲捕的人不會同時坐在休息室 */ if (use.has(a)) { if (this.rush) continue; if (a.bn) this.leave(a); if (a.dk && a !== this.w?.a) this.offDeck(a, sd); continue; } if (cast.gone.has(a)) continue; if (a.vis && (a.role === 'bat' || a.role === 'run') && !a.bn && !a.dk) continue;
         use.add(a); if (pid === dk) { this.prep(a, sd, dt); continue; } if (a.dk) { this.offDeck(a, sd); a.bn = { sd, s: DOOR, o: -0.6, slot: null, t: 0, T: 9, far: true }; }
         this.sitter(a, sd, dt, pid === hole);
       }
@@ -79,7 +79,7 @@ export class Bench {
   // 在休息室裡走動：先走到中間走道，再沿著走道，再走到位置
   walk(a, sd, ts, to, v, dt) {
     const b = a.bn || a.bs, x0 = a.x, z0 = a.z, ds = ts - b.s, dO = to - b.o; if (Math.abs(ds) < 0.05 && Math.abs(dO) < 0.05) return true;
-    if (a.bn && Math.abs(ds) > 0.3) { const L = this.ln[sd], T = this.core.t; if (L && L.a !== a && T - L.t < 0.25 && T >= L.t && L.a.vis) { a.pl.mir = 1; a.pl.play(b.o > 1.9 ? 'sit' : a.gm === 'bat' ? 'odrest' : 'hands', { blend: 0.3, arg: { v: b.v || 0 } }); a.r = angLerp(a.r, this.dug[sd].ry, 1 - Math.exp(-5 * dt)); return false; } this.ln[sd] = { a, t: T }; } // 走道一次只過一個人，不會互相穿過
+    if (a.bn && !this.rush && Math.abs(ds) > 0.3) { const L = this.ln[sd], T = this.core.t; if (L && L.a !== a && T - L.t < 0.25 && T >= L.t && L.a.vis) { a.pl.mir = 1; a.pl.play(b.o > 1.9 ? 'sit' : a.gm === 'bat' ? 'odrest' : 'hands', { blend: 0.3, arg: { v: b.v || 0 } }); a.r = angLerp(a.r, this.dug[sd].ry, 1 - Math.exp(-5 * dt)); return false; } this.ln[sd] = { a, t: T }; } // 走道一次只過一個人，不會互相穿過
     const st = v * dt, mv = (k, t) => { const d = t - b[k]; b[k] += clamp(d, -st, st); }; if (Math.abs(ds) > 0.3 && Math.abs(b.o - LANE) > 0.08) mv('o', LANE); else if (Math.abs(ds) > 0.04) { mv('s', ts); if (Math.abs(ds) < 0.6) mv('o', lerp(b.o, to, 0.4)); } else mv('o', to);
     this.put(a, sd, b); const dx = a.x - x0, dz = a.z - z0; if (Math.hypot(dx, dz) > 1e-4) a.r = angLerp(a.r, Math.atan2(dx, dz), 1 - Math.exp(-10 * dt)); a.pl.speed = v; a.pl.mir = 1; a.pl.play(a.gm === 'bat' ? 'batwalk' : 'walk', { blend: 0.18 }); return false;
   }
