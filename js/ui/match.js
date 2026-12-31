@@ -11,6 +11,8 @@ import { Match3D } from '../view/match3d.js';
 import { preGame, postGame, brawl } from '../view/cine.js';
 import { rainDelay } from '../view/tarp.js';
 import { Hud } from './hud.js';
+import { Scout } from '../match/scout.js';
+import { opt as pref, setOpt } from '../ext.js';
 import { Quest } from './quest.js';
 import { Clutch } from './clutch.js';
 import { Watch } from './cards.js';
@@ -29,7 +31,7 @@ const gsBat = (c) => c.gs.bat === c.ctl.side;
 export class Match {
   constructor(o) { Object.assign(this, o); this.tq = []; this.ws = 1; this.on = false; this.pace = this.opt.pace || 'full'; this.used = false; this.pc = new Pace(); if (this.ctl.mode === 'watch') this.opt.pov = seatName(this.opt.wv) ? this.opt.wv : 'def'; }
   async run(progress = () => {}) {
-    const { gs, get, ctl, opt } = this, core = (this.core = new MatchCore({ gs, get, rng: new RNG(opt.seed ?? (Math.random() * 1e9) >>> 0), ctl, diff: opt.diff, assist: opt.assist, autoRun: opt.autoRun })); core.autoPen = opt.autoPen; this.gm = opt.game || null; this.gm?.core?.(core, this); core.noField = opt.autoField && ctl.mode === 'team';
+    const { gs, get, ctl, opt } = this, core = (this.core = new MatchCore({ gs, get, rng: new RNG(opt.seed ?? (Math.random() * 1e9) >>> 0), ctl, diff: opt.diff, assist: opt.assist, autoRun: opt.autoRun })); core.autoPen = opt.autoPen; this.gm = opt.game || null; if (ctl.side >= 0 && opt.scout !== false && opt.game?.kind !== 'derby') { const d = pref('scout'); core.scout = new Scout(d ? JSON.parse(JSON.stringify(d)) : null, [0.15, 0.32, 0.55, 0.8, 0.62][opt.diff] ?? 0.32); this.sc0 = core.scout.d.n; } this.gm?.core?.(core, this); core.noField = opt.autoField && ctl.mode === 'team';
     const v = (this.view = new Match3D({ canvas: this.canvas, core, get, time: this.time, q: opt.q, retired: this.retired, fill: this.fill, playoff: gs.playoff })); v.fcam = opt.fcam; v.setView(opt.pov); this.au = this.audio?.match({ core, get, T: gs.sides.map((s) => s.team), playoff: gs.playoff, info: this.info }) || NULLA; this.au.onLine = (k, ft, d) => { if (this.on && !this.sim) v.chant2(k, ft, d); }; core.linger = () => !!this.au.twoHold?.(); let a = 0, b = 0; const pr = (t) => progress(a * 0.86 + b * 0.14, t);
     await Promise.all([v.load((p, t) => { a = p; pr(t); }), this.au.load((p) => { b = p; pr(); })]);
     this.hud = new Hud(this.hudRoot, { core, view: v, get, me: ctl.pid, on: (k, d) => this.act(k, d) }); this.hud.root.hidden = false; this.hud.setView(opt.pov); this.ctrl = new Controls({ hud: this.hud, core, view: v, canvas: this.canvas, on: (k, d) => this.act(k, d) }); this.off = core.on((t, d) => { this.au.ev(t, d); this.ev(t, d); }); core.hook = (k) => this.hook(k); core.moundUI = () => this.on && !this.sim && this.opt.cut !== false; this.showK = (gs.seed || gs.park || 0) % 2 ? ['cheer', 'mascot'] : ['mascot', 'cheer']; if (ctl.mode === 'watch') { core.follow = true; this.seatAt(); v.str.onHit = (o) => this.kHit(o); } v.str.on = (k, o, e) => this.au.stray?.(k, o, e, Math.hypot(e.x - v.cp.x, e.y - v.cp.y, e.z - v.cp.z)); v.bench.shots = () => this.on && !this.kk && !this.sim && !v.cine && this.pace !== 'fast' && this.opt.cut !== false && this.ws === 1 && this.opt.pov !== 'fp' && !v.seat; if (v.tv) { v.tv.on = v.bench.shots; v.tv.cap = (n, T, d) => this.hud.tick(`${TEAMS[T].full}　${n}`, T, d); } v.onThunder = (s) => this.au.thunder?.(s);
@@ -84,7 +86,8 @@ export class Match {
     if (t === 'hit') this.hitS = false; if (t === 'safehit') { this.hitS = true; h.call('安打！', 'k', 1.3); }
     if (t === 'play' && d.code === 'HR' && !d.dl) { this.after(Math.max(0.1, c.hrT), () => this.ev('play', { ...d, dl: 1 })); return; } // 比分等球落進看台才更新
     if (t === 'half') { h.score(); h.tick(`${gs.inn}局${gs.half ? '下' : '上'}　${TEAMS[bt].full}進攻`, bt, 2.6); this.newP = true; }
-    if (t === 'batter') { h.newPA(); h.score(); if (this.newP) { this.newP = false; h.pitcher(2.2, gs.used[gs.fld].length > 1 ? '後援投手' : '先發投手'); this.after(2.3, () => { if (c.state === 'between' || c.state === 'ready') h.batter(2.6); }); } else h.batter(2.4); this.tut(); }
+    if (t === 'batter') { h.newPA(); h.score(); if (this.newP) { this.newP = false; this.scTip = 1; h.pitcher(2.2, gs.used[gs.fld].length > 1 ? '後援投手' : '先發投手'); this.after(2.3, () => { if (c.state === 'between' || c.state === 'ready') h.batter(2.6); }); } else h.batter(2.4); this.tut(); }
+    if (t === 'ready' && this.scTip && c.userBat() && !gs.b && !gs.s && gs.inn > 1) { this.scTip = 0; const x = c.scout?.tip(); if (x) h.tick(x, ft, 3); }
     if (t === 'ready') h.selPitch(); if (t === 'windup') h.hideLower(); if (t === 'pitcher') { h.score(); h.selPitch(); this.newP = true; h.tick(`${TEAMS[T[d.side]].nick}更換投手：${this.get(d.pid).name}`, T[d.side], 2.6); if (this.ctl.mode === 'solo' && d.old === this.ctl.pid) { this.out = true; h.call('退場休息', 'sm', 2, `投了 ${gs.pitches(d.old)} 球，教練決定換投`); } }
     if (t === 'strike') { h.pitch(d.v ?? c.pitch.v, d.t || c.pitch.t); if (d.drop) h.call('不死三振！', 'k', 1.5, '捕手沒接住，打者可以跑一壘'); else if (d.k) h.call('三振！', 'k', 1.5, d.how === 'look' ? '站著不動' : d.how === 'bunt' ? '兩好球後觸擊失敗' : '揮棒落空'); else h.call(d.how === 'look' ? '好球' : d.tip ? '擦棒被捕' : '揮空', 'sm', 0.8, 'Strike!'); h.score(d.k && !d.drop ? gs.outs + 1 : null); h.zone(); }
     if (t === 'strike' && d.k && !d.drop && d.how !== 'bunt') { const mine = c.userBat() || c.userPitch() || c.userCall(), e = { ...c.pitch }; this.after(1.05, () => { if (c.state === 'post') this.replay('k', { e, name: PITCHES[e.t].n, sw: d.how === 'swing' }, mine); }); } // 三振重播
@@ -199,6 +202,6 @@ export class Match {
   simRest() { const c = this.core, gs = this.gs; c.set('wait'); this.ended = true; if (!gs.over && (c.next === 'half' || gs.halfOver()) && !gs.checkOver()) gs.nextHalf(); runSim(gs, c.rng); }
   autoEnd() { this.simRest(); this.finish(true); }
   finish(auto = false, x = {}) { const gs = this.gs; this.cw?.over(gs); this.cards = this.cw?.L || []; this.dispose(); this.onEnd?.(gs, { auto, ...x }); }
-  dispose() { this.on = false; removeEventListener('resize', this.rs); document.removeEventListener('visibilitychange', this.vis); this.off?.(); this.clu?.end?.(); this.ctrl?.dispose(); this.hud?.dispose(); if (this.hudRoot) this.hudRoot.hidden = true; this.au?.dispose(); this.ward?.dispose(); this.view?.dispose(); }
+  dispose() { const S = this.core?.scout; if (S && S.g.n && !this.scS) { this.scS = 1; setOpt('scout', S.d); } this.on = false; removeEventListener('resize', this.rs); document.removeEventListener('visibilitychange', this.vis); this.off?.(); this.clu?.end?.(); this.ctrl?.dispose(); this.hud?.dispose(); if (this.hudRoot) this.hudRoot.hidden = true; this.au?.dispose(); this.ward?.dispose(); this.view?.dispose(); }
 }
 export { esc, cnNum, eraS };

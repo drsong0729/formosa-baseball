@@ -108,6 +108,7 @@ python3 -m http.server 8000
 - 投手準備投球前會舉手套到帽子旁聽 PitchCom；緊張或體力低時會流汗、擦汗。
 - 捕手的手套會擺在配球位置：低球單膝跪地（對右打左膝、對左打右膝），高球站起來，左右則移動蹲的位置。
 - 程式在 `js/match/nerve.js`、`js/view/mound.js`；開場與中場表演在 `js/view/show.js`，六隊原創吉祥物在 `js/view/mascot.js`。
+- 對手情蒐：`js/match/scout.js` 記錄玩家對各球種與位置的反應，`core.js` 的 `aiPitch` 從一般配球產生的候選球中挑選。
 - 觀眾席視角的攻守交換在 `js/view/change.js`。
 - 挑戰模式：入口 `js/ui/s_play.js`；每日挑戰 `s_daily.js`、全壘打大賽 `s_derby.js`、環島 `s_tour.js`（資料在 `tour.js`）；從比賽中途開始的情境共用 `js/ui/scene.js`。環島應援曲由 `js/audio/song.js` 即時合成。
 - 賽中任務 `js/ui/quest.js`、逆轉時刻 `js/ui/clutch.js`、紀念卡 `js/ui/cards.js`、榮譽室 `js/ui/s_room.js` 與 `js/view/room.js`、生涯故事與傳承 `js/league/story.js`。收藏資料存在 `js/ext.js`，合併規則是 `save.js` 的 `mergeX`。
