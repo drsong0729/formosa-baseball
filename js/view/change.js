@@ -33,7 +33,7 @@ export class Change {
     // 打擊方 → 換裝 → 守備位置
     let n = 0; for (const pos in c.f) {
       const f = c.f[pos], a = K.make(f.pid), far = a.vis && !a.bn; a.dk && B.offDeck(a, on); a.role = 'chg'; a.ox = a.oz = 0; const q = { k: 'field', a, pid: f.pid, pos, f, sd: on, v: V[pos], dl: DEL[pos], n: n++ };
-      if (far) { a.y = 0; q.ph = 'run'; q.v0 = a.gm === 'bat' ? 4.3 : 5.8; q.w = this.way(a, on, n); q.dl = 0.2; } else { if (!a.vis || !a.bn) { a.show(true); a.bn = { sd: on, s: -5 + n, o: LANE, slot: null, t: 0, T: 9, v: 0 }; B.put(a, on, a.bn); a.r = B.dug[on].ry; } a.bn.far = false; q.ph = 'chg'; } this.L.push(q);
+      if (far) { a.y = 0; q.ph = 'run'; q.v0 = a.gm === 'bat' ? 5.2 : 6.2; q.v *= 1.12; q.w = this.way(a, on, n); q.dl = 0.2; } else { if (!a.vis || !a.bn) { a.show(true); a.bn = { sd: on, s: -5 + n, o: LANE, slot: null, t: 0, T: 9, v: 0 }; B.put(a, on, a.bn); a.r = B.dug[on].ry; } a.bn.far = false; q.ph = 'chg'; } this.L.push(q);
     }
     // 還在場上的跑者或打者，但下個半局不守備（指定打擊）
     const S = new Set(this.L.map((q) => q.a)); for (const o of gs.sides[on].order) { const a = K.map.get(o.pid + 'player'); if (a?.vis && !a.bn && !S.has(a)) { a.dk && B.offDeck(a, on); a.y = 0; a.ox = a.oz = 0; a.role = 'chg'; this.L.push({ k: 'home', ph: 'run', a, pid: o.pid, pos: 'DH', sd: on, dl: 0.3, v: a.gm === 'bat' ? 4 : 5.2, w: this.way(a, on, 3) }); } }
@@ -49,7 +49,7 @@ export class Change {
     for (const q of this.L) {
       if (q.ph === 'end') continue; const a = q.a; use.add(a); use.add(K.make(q.pid)); if (this.wm && (q === this.wm.P || q === this.wm.C)) continue; const see = true, bt = a.gm === 'bat'; if (q.dl > 0 && q.ph !== 'pos') { q.dl -= dt; if (q.k === 'field' && a.bn) { a.pl.mir = 1; if (q.dl < 0.6) a.gear('field'); a.pl.play('hands', { blend: 0.3 }); } else if (!a.bn) a.pl.play('hands', { blend: 0.25 }); a.update(dt, { bat: bt }); if (a.bn) a.sh.position.y = a.y + 0.02; left++; continue; }
       if (q.ph === 'run') { a.y += (0 - a.y) * Math.min(1, 6 * dt); if (this.go(q, q.v0 || q.v, dt)) { q.ph = 'in'; a.y = 0; a.bn = { sd: q.sd, s: DOOR, o: -0.7, slot: null, t: 0, T: 9, v: q.n || 0 }; } a.update(dt, { bat: bt }); }
-      else if (q.ph === 'in') { const s = q.k === 'field' ? 3.2 + (q.n % 4) * 0.7 : 4.6; if (B.walk(a, q.sd, s, LANE, 2.4, dt)) { if (q.k === 'field') { q.ph = 'chg'; q.w8 = 1.5; } else { this.seat(q); continue; } } B.pose(a, dt, see, { bat: bt }); }
+      else if (q.ph === 'in') { const s = q.k === 'field' ? 3.2 + (q.n % 4) * 0.7 : 4.6; if (B.walk(a, q.sd, s, LANE, 3.4, dt)) { if (q.k === 'field') { q.ph = 'chg'; q.w8 = 1.1; } else { this.seat(q); continue; } } B.pose(a, dt, see, { bat: bt }); }
       else if (q.ph === 'chg') { // 摘下頭盔、放下球棒，戴上帽子與手套；捕手要穿護具
         if (!q.on) { q.on = 1; q.w8 ??= 0.1; if (q.pos === 'C') q.w8 += 0.9; } a.pl.mir = 1; a.pl.play('hands', { blend: 0.25 }); q.w8 -= dt; if (q.w8 < 0.4) a.gear('field'); B.pose(a, dt, see, { bat: a.gm === 'bat' });
         if (q.w8 <= 0) { a.gear('field'); if (q.pos === 'C') { const c = K.make(q.pid, 'catcher'); Object.assign(c, { x: a.x, y: a.y, z: a.z, r: a.r, bn: a.bn, role: 'chg', ox: 0, oz: 0, gpos: 'C', pn: 1 }); a.bn = null; a.show(false); a.role = null; a.gm = null; c.gm = null; c.show(true); c.gear('field'); q.a = c; use.add(c); } else if (a.gpos !== q.pos) { a.gpos = q.pos; a.gm = null; a.gear('field'); } q.ph = 'out'; }
