@@ -11,6 +11,9 @@ export async function make(cfg) {
     fbSend: (text) => { const u = auth.currentUser; if (!u) throw new Error('請先登入'); return F.addDoc(F.collection(db, 'feedback'), { uid: u.uid, name: (u.displayName || '').slice(0, 80), email: u.email || '', text, at: F.serverTimestamp() }); },
     fbList: async (after, n = 30) => { const s = await F.getDocs(F.query(F.collection(db, 'feedback'), F.orderBy('at', 'desc'), ...(after ? [F.startAfter(after)] : []), F.limit(n))); return { rows: s.docs.map((d) => { const x = d.data(); return { id: d.id, name: x.name, email: x.email, text: x.text, at: x.at?.toMillis?.() || 0 }; }), last: s.docs.at(-1) || null, more: s.docs.length === n }; },
     fbDel: (id) => F.deleteDoc(F.doc(db, 'feedback', id)),
+    // 每日挑戰排行榜：只能新增自己的一筆，不能修改（由 firestore.rules 把關）
+    boardPut: (day, o) => { const u = auth.currentUser; if (!u) throw new Error('登入後才能參加排名'); return F.setDoc(F.doc(db, 'board', day, 'e', u.uid), { n: String(o.n).slice(0, 12), s: Math.round(o.s), at: F.serverTimestamp() }); },
+    boardTop: async (day, n = 50) => { const s = await F.getDocs(F.query(F.collection(db, 'board', day, 'e'), F.orderBy('s', 'desc'), F.limit(n))); return s.docs.map((d) => { const x = d.data(); return { id: d.id, n: x.n, s: x.s }; }); },
     // 帳號名單：登入時記一筆，只有管理員能列出
     accReg: async () => { const u = auth.currentUser; if (!u) return; const r = F.doc(db, 'accounts', u.uid), o = { name: (u.displayName || '').slice(0, 80), email: u.email || '', seen: F.serverTimestamp() }; if ((await F.getDoc(r)).exists()) await F.updateDoc(r, o); else await F.setDoc(r, { ...o, at: F.serverTimestamp() }); },
     accDel: () => F.deleteDoc(F.doc(db, 'accounts', auth.currentUser.uid)),

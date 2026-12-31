@@ -25,7 +25,7 @@ export async function init() {
 }
 export async function login() { const g = await google(), u = await g.signIn(); await enter('google', g.driver(u.uid), u); return acct; }
 export async function logout() { const ns = acct.ns, ok = await flush(); await (await google()).signOut(); if (ok) SV.clearNs(ns); drv = null; SV.setNs('g'); set({ kind: 'guest', uid: null, name: '一日球迷', photo: '', email: '', sync: 'off', ns: null, err: '' }); return ok; }
-export const guestHas = () => { const p = SV.prof('g'); return Object.keys(SV.allMeta('g')).length > 0 || Object.keys(p.ach).length > 0; };
+export const guestHas = () => { const p = SV.prof('g'); return Object.keys(SV.allMeta('g')).length > 0 || Object.keys(p.ach).length > 0 || Object.keys(p.x || {}).length > 0; };
 export function bringGuest() { const r = SV.adopt('g', acct.ns); mark('*'); tell(); return r; }
 export const msg = (e) => { const c = e?.code || ''; return /popup-closed|cancelled-popup/.test(c) ? '登入視窗關掉了，再按一次就可以' : /popup-blocked/.test(c) ? '瀏覽器擋住了登入視窗，請允許彈出視窗後再試' : /unauthorized-domain/.test(c) ? '這個網址還沒加到 Google 登入的授權網域' : /operation-not-supported|web-storage/.test(c) ? '這個瀏覽器不支援 Google 登入，請改用 Chrome 或 Safari 開啟' : /permission-denied/.test(c) ? '雲端拒絕了這次存取，請重新登入' : /unavailable|network|Failed to fetch/i.test(c + (e?.message || '')) ? '網路不穩，稍後會再試' : e?.message || '發生錯誤，請再試一次'; };
 
@@ -35,6 +35,10 @@ const ADMIN = '4w4u3vfncw7d';
 export const isAdmin = () => acct.kind === 'google' && hash(acct.email.toLowerCase()) === ADMIN;
 export const fbSend = async (t) => (await google()).fbSend(t); export const fbList = async (a) => (await google()).fbList(a); export const fbDel = async (id) => (await google()).fbDel(id);
 export const accList = async (a) => (await google()).accList(a); export const accCount = async () => (await google()).accCount();
+
+// ── 每日挑戰排行榜：每人每天一筆，只存暱稱與分數 ──
+export async function boardPut(day, o) { if (acct.kind === 'google') return (await google()).boardPut(day, o); if (acct.kind === 'claude') { const db = await SV.cap('db'); return db.collection('board-' + day).doc(acct.uid).set({ ...o, at: Date.now() }); } throw new Error('登入後才能參加排名'); }
+export async function boardTop(day) { if (acct.kind === 'google' || (acct.kind === 'guest' && canGoogle())) return (await google()).boardTop(day); if (acct.kind === 'claude') { const db = await SV.cap('db'), s = await db.collection('board-' + day).orderBy('s', 'desc').limit(50).get(); return s.docs.map((d) => ({ id: d.id, ...d.data() })); } return []; }
 
 // ── 同步 ──
 let line = Promise.resolve(); const inLine = (f) => { const p = line.then(f, f); line = p.catch(() => {}); return p; };
@@ -53,7 +57,7 @@ async function pushAll() {
       const ver = Date.now().toString(36) + Math.random().toString(36).slice(2, 5); if (m.del) { for (let i = 0; i < (c?.n || 0); i++) await drv.del(`sv-${s}-${i}`); C[s] = { del: 1, at: m.at, ver }; } else { const t = SV.getText(s); if (!t) continue; const data = SV.b64(t), n = Math.ceil(data.length / drv.CH); for (let i = 0; i < n; i++) await drv.put(`sv-${s}-${i}`, { ver, d: data.slice(i * drv.CH, (i + 1) * drv.CH) }); for (let i = n; i < (c?.n || 0); i++) await drv.del(`sv-${s}-${i}`); C[s] = { ...clean(m), n, ver }; }
       const a = SV.rawMeta(); if (a[s]) { const same = a[s].at === m.at; a[s] = { ...a[s], base: ver, dirty: same ? 0 : 1, clash: 0 }; SV.putMeta(a); }
     }
-    const pr = D.prof ? SV.mergeProf(P, D.prof) : { ach: P.ach, rec: P.rec }; await drv.put('acct', { metas: C, prof: pr, at: Date.now(), v: 1 }); const now = SV.prof(); SV.putProf({ ...SV.mergeProf(now, pr), dirty: JSON.stringify(now.rec) === JSON.stringify(P.rec) && Object.keys(now.ach).length === Object.keys(P.ach).length ? 0 : 1 }); set({ sync: 'ok', at: Date.now(), err: '' }); return true;
+    const pr = D.prof ? SV.mergeProf(P, D.prof) : { ach: P.ach, rec: P.rec, x: P.x || {} }; await drv.put('acct', { metas: C, prof: pr, at: Date.now(), v: 1 }); const now = SV.prof(); SV.putProf({ ...SV.mergeProf(now, pr), dirty: JSON.stringify([now.rec, now.x]) === JSON.stringify([P.rec, P.x]) && Object.keys(now.ach).length === Object.keys(P.ach).length ? 0 : 1 }); set({ sync: 'ok', at: Date.now(), err: '' }); return true;
   } catch (e) { console.warn('同步', e); set({ sync: 'err', err: msg(e) }); return false; }
 }
 let tm = 0; export function mark(slot, ms = 12000) { if (!drv) return;  clearTimeout(tm); tm = setTimeout(() => inLine(pushAll), slot === '*' ? 600 : ms); }

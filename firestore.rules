@@ -39,6 +39,34 @@ service cloud.firestore {
         && request.resource.data.at == request.time;
     }
 
+    // 每日挑戰排行榜：大家都能看；登入的玩家每天只能新增自己的一筆，不能修改，日期必須是臺灣時間的今天
+    match /board/{day}/e/{uid} {
+      function today() {
+        let t = request.time + duration.value(8, 'h');
+        return t.year() * 10000 + t.month() * 100 + t.day();
+      }
+      allow read: if true;
+      allow create: if request.auth != null
+        && request.auth.uid == uid
+        && request.auth.token.firebase.sign_in_provider == 'google.com'
+        && day.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}')
+        && int(day.split('-')[0]) * 10000 + int(day.split('-')[1]) * 100 + int(day.split('-')[2]) == today()
+        && request.resource.data.keys().hasOnly(['n', 's', 'at'])
+        && request.resource.data.keys().hasAll(['n', 's', 'at'])
+        && request.resource.data.n is string
+        && request.resource.data.n.size() > 0
+        && request.resource.data.n.size() <= 12
+        && request.resource.data.s is int
+        && request.resource.data.s >= 0
+        && request.resource.data.s <= 1200
+        && request.resource.data.at == request.time;
+      allow delete: if request.auth != null
+        && request.auth.token.firebase.sign_in_provider == 'google.com'
+        && (request.auth.uid == uid
+          || (request.auth.token.email_verified == true
+            && request.auth.token.email == '管理員的Gmail'));
+    }
+
     // 帳號名單：玩家登入時記錄自己的名稱與信箱；只有管理員能列出全部
     match /accounts/{uid} {
       function me() {

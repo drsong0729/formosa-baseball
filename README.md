@@ -108,6 +108,10 @@ python3 -m http.server 8000
 - 投手準備投球前會舉手套到帽子旁聽 PitchCom；緊張或體力低時會流汗、擦汗。
 - 捕手的手套會擺在配球位置：低球單膝跪地（對右打左膝、對左打右膝），高球站起來，左右則移動蹲的位置。
 - 程式在 `js/match/nerve.js`、`js/view/mound.js`；開場與中場表演在 `js/view/show.js`，六隊原創吉祥物在 `js/view/mascot.js`。
+- 挑戰模式：入口 `js/ui/s_play.js`；每日挑戰 `s_daily.js`、全壘打大賽 `s_derby.js`、環島 `s_tour.js`（資料在 `tour.js`）；從比賽中途開始的情境共用 `js/ui/scene.js`。環島應援曲由 `js/audio/song.js` 即時合成。
+- 賽中任務 `js/ui/quest.js`、逆轉時刻 `js/ui/clutch.js`、紀念卡 `js/ui/cards.js`、榮譽室 `js/ui/s_room.js` 與 `js/view/room.js`、生涯故事與傳承 `js/league/story.js`。收藏資料存在 `js/ext.js`，合併規則是 `save.js` 的 `mergeX`。
+- 每日挑戰排行榜存在 Firestore 的 `board/{日期}/e/{uid}`，只有暱稱與分數。要在 Firebase 主控台更新 `firestore.rules` 才會開放。
+- 球速：出手點在投手板前 1.95 公尺，依空氣阻力減速（`js/match/core.js` 的 `flyT`）。
 - 場地耗損在 `js/view/wear.js`：腳步、滑壘、撲接、打擊區與投手前跨腳會磨淡白線、翻起紅土，五局下半結束整理場地後恢復全新（七局以上的比賽）。
 
 ## 資料夾

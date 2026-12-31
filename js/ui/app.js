@@ -15,6 +15,10 @@ import { afterPost } from '../league/post.js';
 import { careerAfterGame } from '../league/career.js';
 import { runSim } from '../league/sim.js';
 import { rngOf } from '../league/league.js';
+import { opt } from '../ext.js';
+import { JERSEY } from './tour.js';
+import { setAlt } from '../view/art.js';
+import { keepCards, popCards } from './cards.js';
 import { esc, cv, cvl, logo, ntd } from './fmt.js';
 import { fsBtn, initFull } from './full.js';
 import { initPower, resting } from './power.js';
@@ -65,12 +69,14 @@ export class App {
   wxOf(g) { return new Weather(wxOf(this.L || this.tmpL || this.qL, g, g.wo)).brief(); }
   // ctl：{mode,side,pid}；回傳 GameState 或 null（中途離開）
   async match(g, gs, ctl, o = {}) {
-    const info = this.infoOf(g), T = gs.sides.map((s) => s.team), ld = this.loading(PARKS[g.park].name, `<div class="mu">${[0, 1].map((i) => `<div>${logo(T[i], 84)}${TEAMS[T[i]].full}</div>${i ? '' : '<em>對</em>'}`).join('')}</div>`); this.lob.clear(); this.snd.unlock(); this.snd.stopMusic(0.5); await new Promise((r) => setTimeout(r, 30)); const S = this.set, cap = PARKS[g.park].cap;
+    const info = this.infoOf(g), T = gs.sides.map((s) => s.team), ld = this.loading(PARKS[g.park].name, `<div class="mu">${[0, 1].map((i) => `<div>${logo(T[i], 84)}${TEAMS[T[i]].full}</div>${i ? '' : '<em>對</em>'}`).join('')}</div>`); this.lob.clear(); { const j = opt('jersey', -1), s = opt('song', -1), sd = ctl.side; setAlt(sd >= 0 && j >= 0 ? { [T[sd]]: JERSEY[j] } : {}); if (j >= 0) clearPortraits(); this.snd.mySong = sd >= 0 && s >= 0 ? { side: sd === 1 ? 0 : 1, id: s } : null; } this.snd.unlock(); this.snd.stopMusic(0.5); await new Promise((r) => setTimeout(r, 30)); const S = this.set, cap = PARKS[g.park].cap;
     return new Promise((done) => {
-      const end = (r, x) => { const ft = this.m?.ft; this.m = null; if (r) { this.medals(scanMatch(r, ctl, g, ft)); CL.mark('*', 5000); setTimeout(() => CL.flush(), 3000); } this.ui.classList.remove('off'); done(r ? { gs: r, ...x } : null); }; const m = (this.m = new Match({ get: (id) => this.find(id), gs, ctl, canvas: this.cv, hudRoot: this.hud, time: this.timeOf(g), fill: Math.min(1, Math.max(0.03, info.att / cap)), retired: this.L ? this.L.teams[T[1]].ret.map((r) => r.num) : [], info, audio: this.snd, opt: { ...S, q: this.q(), ...o }, settings: (mm) => this.matchSet(mm), onPov: (k) => { this.set[ctl.mode === 'watch' ? 'wv' : 'pov'] = k; SV.settings.save(this.set); }, onK: () => { const L = unlock('w1'); if (L.length) CL.mark('*', 5000); return L; }, onEnd: (r, x) => end(r, x), onQuit: o.noquit ? null : () => end(null), onReady: () => { this.ui.classList.add('off'); ld.done(); } }));
+      const end = (r, x) => { const ft = this.m?.ft, cards = this.m?.cards || []; this.m = null; setAlt({}); if (opt('jersey', -1) >= 0) clearPortraits(); if (cards.length) popCards(this, keepCards(cards)); if (r && !o.game) { this.medals(scanMatch(r, ctl, g, ft)); CL.mark('*', 5000); setTimeout(() => CL.flush(), 3000); } this.ui.classList.remove('off'); done(r ? { gs: r, ...x } : null); }; const m = (this.m = new Match({ get: (id) => this.find(id), gs, ctl, canvas: this.cv, hudRoot: this.hud, time: this.timeOf(g), fill: Math.min(1, Math.max(0.03, info.att / cap)), retired: this.L ? this.L.teams[T[1]].ret.map((r) => r.num) : [], info, audio: this.snd, quest: o.game || ctl.mode === 'watch' ? null : { cash: (n) => this.questCash(n) }, opt: { ...S, q: this.q(), ...o }, settings: (mm) => this.matchSet(mm), onPov: (k) => { this.set[ctl.mode === 'watch' ? 'wv' : 'pov'] = k; SV.settings.save(this.set); }, onK: () => { const L = unlock('w1'); if (L.length) CL.mark('*', 5000); return L; }, onEnd: (r, x) => end(r, x), onQuit: o.noquit ? null : () => end(null), onReady: () => { this.ui.classList.add('off'); ld.done(); } }));
       m.run((p, t) => ld.set(p, t)).catch((e) => { console.error(e); ld.done(); m.dispose(); toast('比賽載入失敗，請重試'); end(null); });
     });
   }
+  // 賽中任務獎金：生涯給自己、球團給球隊，快速比賽只累積次數
+  questCash(n) { const L = this.L; if (!L) return 0; if (L.mode === 'career') { L.career.wallet += n; L.career.log.unshift({ y: L.year, d: L.day, what: '賽中任務獎金', amt: n }); } else L.teams[L.ut].cash += n * 4; return L.mode === 'career' ? n : n * 4; }
   async matchSet(m) { await modal({ title: '比賽設定', html: setHtml(this, true, m.ctl.mode === 'watch'), on: { _change: (el) => { this.setOne(el); const o = m.opt, pv = o.pov; Object.assign(o, this.set); if (m.ctl.mode === 'watch') o.pov = pv; m.core.dv = m.core.dv; m.core.assistField = o.assist; m.core.autoRun = o.autoRun; m.core.noField = o.autoField && m.ctl.mode === 'team'; m.view.fcam = o.fcam; }, set: (el, w) => { this.setOne(el); el.parentElement.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === el)); m.view.fcam = this.set.fcam; m.view.power(this.set.eco === 'on'); const pv = m.ctl.mode === 'watch' ? m.opt.pov : this.set.pov; m.opt = { ...m.opt, ...this.set }; m.setPov(pv); m.core.noField = this.set.autoField && m.ctl.mode === 'team'; m.core.assistField = this.set.assist; m.core.autoRun = this.set.autoRun;  } }, acts: [{ t: '完成', v: 'ok', cls: 'pri' }] }); }
   setOne(el) { const k = el.dataset.k; if (k === 'vol') { this.snd.setVol(el.dataset.v, +el.value); return; } let v = el.dataset.v; v = v === 'true' ? true : v === 'false' ? false : v === 'null' ? null : /^\d+$/.test(v) ? +v : v; this.set[k] = v; SV.settings.save(this.set); if (k === 'dev') force(v); if (k === 'q') this.lob.q = this.q(); }
   // 帶到某場比賽前：先把更早的比賽跑完

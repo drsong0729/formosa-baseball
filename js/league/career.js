@@ -33,10 +33,10 @@ export function buildRookie(L, s) {
 const BASE = { C: { con: 43, pow: 43, eye: 44, spd: 32, fld: 53, arm: 58, lead: 50 }, '1B': { con: 50, pow: 53, eye: 47, spd: 32, fld: 46, arm: 40 }, '2B': { con: 49, pow: 37, eye: 47, spd: 55, fld: 54, arm: 46 }, '3B': { con: 48, pow: 50, eye: 45, spd: 43, fld: 50, arm: 56 }, SS: { con: 46, pow: 40, eye: 44, spd: 57, fld: 58, arm: 58 }, LF: { con: 50, pow: 49, eye: 46, spd: 50, fld: 46, arm: 47 }, CF: { con: 48, pow: 41, eye: 46, spd: 65, fld: 56, arm: 51 }, RF: { con: 49, pow: 51, eye: 45, spd: 52, fld: 49, arm: 61 }, DH: { con: 53, pow: 58, eye: 49, spd: 32, fld: 32, arm: 38 }, P: { vel: 50, ctl: 48, stu: 49, sta: 58, men: 47, fld: 46 } };
 const baseOf = (s, k) => (s.pos === 'P' && s.role !== 'SP' ? { vel: 55, ctl: 46, stu: 51, sta: 34, men: 50, fld: 46 }[k] : BASE[s.pos][k]) ?? 10;
 
-export function startCareer(L, spec) {
-  const p = buildRookie(L, spec);
+export function startCareer(L, spec, heir = null) {
+  const p = buildRookie(L, spec); if (heir) heir.fn(p, heir);
   L.mode = 'career'; L.me = p.id; L.pool.push(p);
-  L.career = newCareerState();
+  L.career = newCareerState(); if (heir?.coach) L.career.mentor = heir.n;
   return p;
 }
 export const newCareerState = () => ({ wallet: 80000, fp: 3, trust: 40, fame: 5, gear: { a: 0, b: 0, c: 0, d: 0 }, staff: { coach: 0, diet: 0, agent: 0 }, log: [], ms: {}, auto: false, endorse: 0, reqTrade: null, quest: null, ev: null, evd: -20, tr: 0 });
@@ -58,7 +58,7 @@ export function trainOnce(L, k, { hard = false } = {}) {
   const coach = staffSkill(L, p.team, { con: 'hit', pow: 'hit', eye: 'hit', spd: 'run', fld: 'fld', arm: 'fld', lead: 'fld', vel: 'pit', ctl: 'pit', stu: 'pit', sta: 'con', men: 'mgr' }[k]);
   const res = rng.wpick(['大成功', '成功', '普通', '不順'], [1.2 + c.staff.coach * 0.6 + p.form * 0.12, 5, 3, p.fat > 60 ? 4 : 0.7]);
   const m = { 大成功: 2, 成功: 1.15, 普通: 0.8, 不順: 0.3 }[res];
-  const v = Math.round(62 * m * (0.7 + coach / 170) * (1 + c.staff.coach * 0.22) * (0.75 + ageF(p.age) * 0.3) * (hard ? 1.45 : 1) * (1 + 0.08 * ((L.teams[p.team]?.fac.train || 1) - 1)));
+  const v = Math.round(62 * m * (0.7 + coach / 170) * (1 + c.staff.coach * 0.22) * (0.75 + ageF(p.age) * 0.3) * (hard ? 1.45 : 1) * (c.mentor ? 1.12 : 1) * (1 + 0.08 * ((L.teams[p.team]?.fac.train || 1) - 1)));
   const up = gainXp(L, p, k, v);
   if (isP(p) && p.pit && (k === 'stu' || k === 'ctl') && rng.chance(0.4)) { const x = p.pit.slice().sort((a, b) => a.lv - b.lv)[0]; x.lv = Math.min(99, x.lv + 1); }
   p.fat = clamp(p.fat + TRAIN_FAT * (hard ? 1.5 : 1), 0, 120); c.tr++;

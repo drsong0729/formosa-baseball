@@ -35,7 +35,9 @@ export function wipe(slot, n = NS) { rm(K(slot, n)); setMeta(slot, { del: 1, at:
 export function clearNs(n) { for (const s of Object.keys(rawMeta(n))) rm(K(s, n)); rm(K('meta', n)); rm(K('prof', n)); }
 // ── 成就與個人紀錄：累計數字依裝置分開記，合併時不會重複計算 ──
 export const prof = (n = NS) => ({ ach: {}, rec: {}, ...js(K('prof', n), {}) }); export const putProf = (p, n = NS) => wr(K('prof', n), JSON.stringify(p));
-export function mergeProf(a, b) { const ach = { ...a.ach }; for (const k in b.ach) ach[k] = Math.min(ach[k] || Infinity, b.ach[k]); const rec = { ...a.rec }; for (const d in b.rec) { const x = rec[d] || {}, y = b.rec[d], o = (rec[d] = { ...x }); for (const k in y) o[k] = k[0] === '_' ? (x[k] || 0) | y[k] : Math.max(x[k] || 0, y[k]); } return { ach, rec }; }
+// 收藏資料：數字取大；有時間的物件留最早的一筆（同時間留分數高的）；opt 是偏好設定，留最新的
+export function mergeX(a = {}, b = {}) { const o = {}; for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) { const m = (o[k] = { ...a[k] }); for (const i in b[k]) { const p = m[i], q = b[k][i]; if (p == null) m[i] = q; else if (typeof q === 'number') m[i] = Math.max(p, q); else if (k === 'opt') m[i] = (q.at || 0) > (p.at || 0) ? q : p; else m[i] = (q.at || 0) < (p.at || 0) || (q.at === p.at && (q.s || 0) > (p.s || 0)) ? q : p; } } return o; }
+export function mergeProf(a, b) { const ach = { ...a.ach }; for (const k in b.ach) ach[k] = Math.min(ach[k] || Infinity, b.ach[k]); const rec = { ...a.rec }; for (const d in b.rec) { const x = rec[d] || {}, y = b.rec[d], o = (rec[d] = { ...x }); for (const k in y) o[k] = k[0] === '_' ? (x[k] || 0) | y[k] : Math.max(x[k] || 0, y[k]); } return { ach, rec, x: mergeX(a.x, b.x) }; }
 // ── 舊版三欄位搬進「一日球迷」 ──
 export function migrate() {
   const old = js('fbl_meta', null); if (!old) return 0; let n = 0; const L = Object.entries(old).sort((a, b) => (b[1].at || 0) - (a[1].at || 0));
@@ -45,7 +47,7 @@ export function migrate() {
 // 把一日球迷的進度搬進帳號；帳號已經有球團時，球團留在原處
 export function adopt(from, to) {
   const out = { c: 0, gm: 0, kept: 0 }, A = allMeta(from); for (const [s, m] of Object.entries(A)) { const t = s[0] === 'c' ? freeCareer(to) : s === 'gm' ? (allMeta(to).gm ? null : 'gm') : freeX(to); if (!t) { out.kept++; continue; } const { base, remote, ...q } = m;   if (!putText(t, getText(s, from), { ...q, dirty: 1 }, to)) { out.kept++; continue; } rm(K(s, from)); const a = rawMeta(from); delete a[s]; putMeta(a, from); if (s === 'gm') out.gm = 1; else out.c++; }
-  const g = prof(from); if (Object.keys(g.ach).length || Object.keys(g.rec).length) { const p = prof(to), d = device(); const r = g.rec[d], q = p.rec[d]; if (r && q) { const o = { ...q }; for (const k in r) o[k] = k[0] === '_' ? (o[k] || 0) | r[k] : /^mx/.test(k) ? Math.max(o[k] || 0, r[k]) : (o[k] || 0) + r[k]; g.rec[d] = o; } putProf({ ...mergeProf(p, g), dirty: 1 }, to); rm(K('prof', from)); } return out;
+  const g = prof(from); if (Object.keys(g.ach).length || Object.keys(g.rec).length || Object.keys(g.x || {}).length) { const p = prof(to), d = device(); const r = g.rec[d], q = p.rec[d]; if (r && q) { const o = { ...q }; for (const k in r) o[k] = k[0] === '_' ? (o[k] || 0) | r[k] : /^mx/.test(k) ? Math.max(o[k] || 0, r[k]) : (o[k] || 0) + r[k]; g.rec[d] = o; } putProf({ ...mergeProf(p, g), dirty: 1 }, to); rm(K('prof', from)); } return out;
 }
 export const settings = { load: () => { try { return JSON.parse(ls.get(KS) || '{}'); } catch { return {}; } }, save: (o) => ls.set(KS, JSON.stringify(o)) };
 // ── 匯出／匯入 ──

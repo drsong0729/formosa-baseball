@@ -26,8 +26,10 @@ export const C = { skin: 0, skin2: 1, hair: 2, cap: 3, brim: 4, sleeve: 5, trim:
 
 const SKIN2 = (c) => mix(c, '#8A3B22', 0.16);
 // 球衣樣式：主場白底、客場隊色底
+// 環島解鎖的城市限定球衣：{隊伍: 球衣}，只套用在玩家操作的球隊
+export const ALT = {}; export const setAlt = (o) => { for (const k in ALT) delete ALT[k]; Object.assign(ALT, o); };
 export function kitOf(team, home) {
-  const t = TEAMS[team], darkBase = !home;
+  const t = TEAMS[team], darkBase = !home, J = ALT[team]; if (J) return { base: J.base, ink: J.ink, acc: J.acc, pants: J.pants, sleeve: J.ink, cap: J.cap, brim: J.brim, under: J.acc, sock: J.cap, sockT: J.acc, darkBase: lum(J.base) < 0.3, t, alt: J };
   const base = home ? '#FFFFFF' : t.c1, ink = home ? t.c1 : lum(t.c1) > 0.42 ? t.c2 : '#FFFFFF';
   return { base, ink, acc: t.c2, pants: home ? '#FFFFFF' : team === 3 ? '#D6D6DE' : '#EDEFF2', sleeve: home ? (team === 2 ? t.c2 : t.c1) : t.c1, cap: t.cap, brim: team === 0 ? t.c2 : team === 1 ? t.c1 : team === 2 ? t.c1 : team === 3 ? t.c2 : team === 4 ? t.c1 : t.c2, under: team === 2 ? t.c2 : t.dark, sock: team === 2 ? t.c2 : t.c1, sockT: t.c2, darkBase, t };
 }
@@ -47,12 +49,13 @@ export function paintAtlas(o) {
   // 球衣
   { const [x, y, w, h] = AT.jersey, bc = kind === 'crew' ? '#F2B91D' : kind === 'ump' ? '#1D2A3E' : kind === 'fan' ? t.c1 : K.base, ink = kind === 'ump' ? '#E9EDF2' : kind === 'fan' ? inkOn(t.c1) : K.ink; g.save(); g.beginPath(); g.rect(x, y, w, h); g.clip(); g.fillStyle = bc; g.fillRect(x, y, w, h);
     if (kind === 'crew') { g.fillStyle = '#FFFFFF'; g.fillRect(x, y + h * 0.62, w, 9); g.fillStyle = '#22384F'; g.font = `900 78px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('場務', x + 160, y + 78); } else if (kind !== 'ump') {
+      if (K.alt && kind !== 'fan') { const p = K.alt.p; g.fillStyle = g.strokeStyle = K.acc; g.lineWidth = 7; g.globalAlpha = 0.85; if (p === 'wave') for (let r = 0; r < 2; r++) { g.beginPath(); for (let i = 0; i <= w; i += 8) g.lineTo(x + i, y + h - 34 - r * 20 + Math.sin(i / 16) * 7); g.stroke(); } else if (p === 'mount') { g.beginPath(); g.moveTo(x, y + h); for (let i = 0; i <= w; i += 40) g.lineTo(x + i, y + h - ((i / 40) % 2 ? 58 : 22)); g.lineTo(x + w, y + h); g.fill(); } else if (p === 'sun') { g.beginPath(); for (const a of [160, 480]) { g.moveTo(x + a, y + h); g.arc(x + a, y + h, 52, Math.PI, 0); } g.fill(); } else if (p === 'petal') { for (let i = 0; i < 34; i++) { g.beginPath(); g.ellipse(x + ((i * 97) % w), y + 12 + ((i * 53) % (h - 20)), 7, 4, i, 0, 7); g.fill(); } } else if (p === 'tile') { for (let i = 0; i < w; i += 32) g.fillRect(x + i, y + h - 40, 16, 16), g.fillRect(x + i + 16, y + h - 24, 16, 16); } else { g.fillRect(x, y, w, 16); for (let i = 12; i < w; i += 30) { g.beginPath(); g.arc(x + i, y + h - 16, 5, 0, 7); g.fill(); } } g.globalAlpha = 1; } else {
       if (home && (team === 0 || team === 4) && kind !== 'fan') { g.fillStyle = mix(bc, ink, 0.28); for (let i = 0; i < 40; i++) g.fillRect(x + i * 16 + 6, y, 1.6, h); }
       if (!home || kind === 'fan') { g.fillStyle = mix(bc, '#000000', 0.12); g.fillRect(x, y + h - 26, w, 26); }
       // 肩部與側邊配色
       if (team === 1 || team === 5) { g.fillStyle = K.acc; g.beginPath(); g.moveTo(x, y); g.lineTo(x + w, y); g.lineTo(x + w, y + 20); g.lineTo(x, y + 20); g.fill(); }
       if (team === 3) { g.fillStyle = home ? t.c1 : '#FFFFFF'; g.beginPath(); g.moveTo(x + 404, y); g.lineTo(x + 480, y + 104); g.lineTo(x + 556, y); g.lineTo(x + 530, y); g.lineTo(x + 480, y + 70); g.lineTo(x + 430, y); g.fill(); }
-      if (team === 2) { g.fillStyle = mix(bc, t.c2, home ? 0.9 : 0.85); for (const [a, b, r] of [[300, 40, 13], [330, 90, 10], [296, 140, 12], [336, 170, 9], [306, 205, 11], [20, 60, 12], [634, 110, 12], [16, 150, 10], [628, 190, 10], [628, 40, 9]]) { g.beginPath(); g.ellipse(x + a, y + b, r, r * 0.74, 0.5, 0, 7); g.fill(); } }
+      if (team === 2) { g.fillStyle = mix(bc, t.c2, home ? 0.9 : 0.85); for (const [a, b, r] of [[300, 40, 13], [330, 90, 10], [296, 140, 12], [336, 170, 9], [306, 205, 11], [20, 60, 12], [634, 110, 12], [16, 150, 10], [628, 190, 10], [628, 40, 9]]) { g.beginPath(); g.ellipse(x + a, y + b, r, r * 0.74, 0.5, 0, 7); g.fill(); } } }
     }
     // 前襟鈕扣與胸前字樣
     g.fillStyle = mix(bc, '#000000', 0.18); g.fillRect(x + 479, y, 2.4, h); g.fillStyle = ink; for (let i = 0; i < 5; i++) { g.beginPath(); g.arc(x + 480, y + 34 + i * 45, 4.4, 0, 7); g.fill(); }
