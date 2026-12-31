@@ -149,7 +149,7 @@ export class Match {
   // 坐在觀眾席：看著兩隊跑回休息室、換裝、跑上場
   change() {
     const c = this.core, v = this.view, gs = c.gs, h = this.hud, old = Object.values(c.f).map((f) => ({ pos: f.pos, pid: f.pid })), nm2 = gs.half ? `${gs.inn}局下` : `${gs.inn}局上`; this.hold = true; h.hideLower(); this.au.scene('break'); c.halfA(); h.tick(`${nm2}結束　${TEAMS[h.T[0]].nick} ${gs.score[0]}：${gs.score[1]} ${TEAMS[h.T[1]].nick}`, h.T[gs.bat], 3.4); h.skip(true, '略過');
-    this.chg = new Change(v, old, () => { this.chg = null; this.hold = false; h.skip(false); if (!this.on) return; this.au.scene('play'); c.halfB(); }); this.chg.speed = () => this.ws;
+    this.chg = new Change(v, old, () => { this.chg = null; this.hold = false; h.skip(false); if (!this.on) return; this.au.scene('play'); c.halfB(); }); this.chg.speed = () => this.ws; this.chg.sfx = (k, g) => this.au.sfx?.(k, g);
   }
   cutaway(next) {
     const v = this.view, gs = this.core.gs, up = 1 - gs.bat, st = up === 1 ? (gs.inn % 2 ? v.st.stage.R : v.st.stage.L) : v.st.stage.A; this.cut = true; v.mode = 'cut'; const f = [Math.sin(st.ry), Math.cos(st.ry)], r = [f[1], -f[0]]; let t = 0, dn = false, sc0 = false; const FT = 1.35, D = FT + 2.7, bs = gs.bat === 1 ? 0 : 1, sd = gs.events.some((e) => e.inn === gs.inn && e.half === gs.half && e.runs) ? bs : 1 - bs; /* 先看球迷：這半局得分的一方，或守住的一方 */ v.crowd.mood(sd, 2, 3.4, 0.95, 5); v.crowd.mood(1 - sd, 4, 2.6, 0.5, 5); v.cine = 'cut'; v.cineLv = up === 1 ? 1 : 0.3; v.cineLvA = up === 0 ? 1 : 0.3; const old = v.lastV; this.hud.skip(true, '略過'); this.hud.tick(`${gs.inn}局${gs.half ? '下' : '上'}結束　${TEAMS[this.hud.T[0]].nick} ${gs.score[0]}：${gs.score[1]} ${TEAMS[this.hud.T[1]].nick}`, this.hud.T[up], D);  this.au.scene('break');
