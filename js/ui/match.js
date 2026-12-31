@@ -138,7 +138,7 @@ export class Match {
     if (end === 'susp') { w.resumeDay(c.frac()); h.wipe(h.T[1]); h.tick(`保留比賽續打　從${at}開始`, -1, 4); } c.wxNow(true); v.sky(0, true); this.au.scene('play'); return end;
   }
   // 5 局下半結束：中場表演與整理場地
-  async midShow() { const gs = this.core.gs; if (this.mid5 || this.opt.cut === false || gs.innings < 7) return false; this.mid5 = true; this.hud.hideLower(); this.au.scene('mid'); await this.cine(show, { when: 'mid', kind: this.showK[1] }); if (this.on) this.au.scene('play'); return true; }
+  async midShow() { const gs = this.core.gs; if (this.mid5 || this.opt.cut === false || gs.innings < 7) return false; this.mid5 = true; this.hud.hideLower(); this.au.scene('mid'); await this.cine(show, { when: 'mid', kind: this.showK[1] }); this.view.wear?.groom(); if (this.on) this.au.scene('play'); return true; }
   isMid() { const gs = this.core.gs; return !this.mid5 && this.opt.cut !== false && gs.innings >= 7 && gs.inn === 5 && gs.half === 1 && gs.halfOver() && !gs.over; }
   hook1(kind) { if (kind === 'half' && this.isMid() && !this.view.cine) { this.midShow().then(() => { if (this.on && !this.hook1(kind)) this.core.nextHalf(); }); return true; } if (this.ctl.mode === 'solo' && this.pace !== 'full') { this.ffRun(kind); return true; } if (kind === 'half' && this.opt.cut && !this.view.cine && !this.view.seat) { this.cutaway(() => this.core.nextHalf()); return true; } if (kind === 'half') this.bring(true); return false; }
   cutaway(next) {

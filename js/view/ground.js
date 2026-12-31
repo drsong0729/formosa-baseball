@@ -2,6 +2,7 @@
 import * as THREE from '../vendor/three.module.min.js';
 import { D, RUBBER } from '../match/field.js';
 import { rgb } from './build.js';
+import { WEAR } from './wear.js';
 
 const LOOK = {
   grass: { a: '#5FA83F', b: '#4C9235', dirt: '#B5653C', track: '#A85F3B' }, art: { a: '#4FA04A', b: '#418F42', dirt: '#B0603A', track: '#A65A38' }, mix: { a: '#58A544', b: '#479238', dirt: '#B8673F', track: '#AB6240' }, dome: { a: '#86AE4C', b: '#7CA544', dirt: '#C5693E', track: '#D0683B' },
@@ -15,13 +16,15 @@ export function makeGround(field, park, time = 'day') {
   const data = new Uint8Array(N * N); for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const x = ((i + 0.5) / N) * 2 * R - R, z = ((j + 0.5) / N) * 2 * R - R - 50; let d = 1e9; for (const [a, b] of segs) { const vx = b[0] - a[0], vz = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * vx + (z - a[1]) * vz) / (vx * vx + vz * vz || 1))); const q = Math.hypot(x - a[0] - vx * t, z - a[1] - vz * t); if (q < d) d = q; } data[j * N + i] = Math.max(0, Math.min(255, 128 + (inside(x, z) ? 1 : -1) * d * 10)); }
   const tex = new THREE.DataTexture(data, N, N, THREE.RedFormat); tex.minFilter = tex.magFilter = THREE.LinearFilter; tex.needsUpdate = true;
   const u = { uNt: { value: time === 'night' ? 1 : time === 'dusk' ? 0.45 : 0 }, uD: { value: tex }, uGa: { value: new THREE.Vector3(...rgb(L.a)) }, uGb: { value: new THREE.Vector3(...rgb(L.b)) }, uDi: { value: new THREE.Vector3(...rgb(L.dirt)) }, uTr: { value: new THREE.Vector3(...rgb(L.track)) }, uMow: { value: { 0: 0, 1: 5, 2: 5, 3: 6, 4: 0, 5: 3, 6: 4, 7: 1, 8: 2, 9: 2, 10: 6 }[park.id] }, uPits: { value: park.turf === 'dome' ? 1 : 0 }, uTown: { value: ['yangming', 'dense', 'taichung', 'none', 'airport'].includes(park.backdrop) ? 1 : 0 }, uOut: { value: new THREE.Vector3(...rgb({ dome: '#5B6066', yangming: '#6E9A4E', eastmt: '#6FA04E', balloon: '#7DA653', forest: '#5F8C46' }[park.roof === 'dome' ? 'dome' : park.backdrop] || '#8C9089')) } };
-  u.uWet = { value: 0 }; u.uSite = { value: null }; u.uGlow = { value: null }; u.uHas = { value: 0 }; u.uIn = { value: park.roof === 'dome' ? 1 : 0 }; u.uSkin = { value: park.id === 9 ? 1 : 0 }; u.uWorn = { value: T0 ? T0[4] : 0 }; u.uSky = { value: new THREE.Vector3(0.5, 0.6, 0.7) };
+  u.uWa = { value: null }; u.uWf = { value: null }; u.uWs = { value: new THREE.Vector2(0, 0) }; u.uWet = { value: 0 }; u.uSite = { value: null }; u.uGlow = { value: null }; u.uHas = { value: 0 }; u.uIn = { value: park.roof === 'dome' ? 1 : 0 }; u.uSkin = { value: park.id === 9 ? 1 : 0 }; u.uWorn = { value: T0 ? T0[4] : 0 }; u.uSky = { value: new THREE.Vector3(0.5, 0.6, 0.7) };
   const mat = new THREE.MeshLambertMaterial({ color: '#ffffff' });
   mat.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, u); s.vertexShader = 'varying vec3 vWp;\n' + s.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n vWp = (modelMatrix * vec4(transformed, 1.0)).xyz;');
     s.fragmentShader = `varying vec3 vWp; uniform sampler2D uD; uniform vec3 uGa,uGb,uDi,uTr,uOut; uniform float uMow,uPits,uTown,uNt,uWet; uniform vec3 uSky; uniform sampler2D uSite,uGlow; uniform float uHas,uSkin,uWorn,uIn;
 float h21(vec2 p){p=fract(p*vec2(123.34,345.45));p+=dot(p,p+34.345);return fract(p.x*p.y);}
 float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x),f.y);}
+float vn2(vec2 p){return vn(p);}
+${WEAR}
 float aas(float d,float w){return clamp(.5-d/max(w,1e-4),0.,1.);}
 float seg(vec2 p,vec2 a,vec2 b){vec2 v=b-a,q=p-a;return length(q-v*clamp(dot(q,v)/dot(v,v),0.,1.));}
 // 一個像素在地面上蓋到的範圍，要依「線的垂直方向」來算；低視角時前後與左右差很多，混在一起算，線就會忽粗忽細
@@ -56,22 +59,23 @@ vec3 inC(vec2 p,float w,float bd,float n){
  float e=max(dW*1.4,.004)+.05; vec3 c=g*(1.-.2*uWet);
  if(dm<e){ vec3 di=uDi*(.86+vn(p*.6)*.14+mix(vn(p*5.),.5,smoothstep(.05,.3,w))*.1+(h21(floor(p*34.))-.5)*.09*clamp(1.-w*20.,0.,1.)); if(uWet>0.){ float pd=smoothstep(.50,.66,vn(p*.27)*.62+vn(p*1.05)*.38)*uWet*uWet; di=mix(di*(1.-.46*uWet),uSky*.5+di*.12,pd*.62); } c=mix(c,di,aas(dm,e)); }
  c=mix(c,c*.86,aas(abs(dm)-.05,e)*.5); c=mix(c,uTr*(.88+n*.2),aas(bd-4.4,w+.12));
+ vec3 wr=p.y>-52.&&p.y<12.?wearC(p):vec3(0.); if(wr.g>.01){ float dk=aas(dm,e); vec3 gc=mix(c,mix(c,uDi*.8,uPits>.5?.12:.5),wr.g*(.5+.5*vn(p*7.))); c=mix(gc,soilW(c,p,wr.g,w),dk); } c=mix(c,vec3(.82,.77,.70),wr.b*.55*vn(p*19.));
  float L=0.; // 白線
  float a1=abs(p.x+p.y),a2=abs(p.x-p.y); if(p.y<0.&&r>1.7) L=ln(min(a1,a2)*.70711,wn(a1<a2?vec2(.70711):vec2(.70711,-.70711)));
  float ax=abs(p.x); if(r<4.+w){ float wx=wn(vec2(1.,0.)),wy=wn(vec2(0.,1.)); L=max(L,boxL(abs(vec2(ax-.98,p.y+.05))-vec2(.61,.92),wx,wy)*.95); L=max(L,boxL(abs(p-vec2(0.,1.75))-vec2(.55,.95),wx,wy)*step(1.,p.y)); } // 打擊區、捕手區（左右對稱，算一次）
  if(ax>D*.4&&p.y<8.){ float sx=sign(p.x); L=max(L,capL(p,vec2(sx*(D+4.6),-D+1.2),vec2(sx*(D+7.8),-D-2.),1.6)*.7); L=max(L,capL(p,vec2(D*.5+.65,-D*.5+.65),vec2(D+.65,-D+.65),0.)); }
- return mix(c,vec3(.93),L*(uPits>.5?1.:.93)); }
+ if(wr.r>.01) L*=1.-clamp(wr.r*(.45+1.1*mix(vn(p*13.)*.6+vn(p*37.)*.4,.5,smoothstep(.05,.3,w))),0.,.97); return mix(c,vec3(.93),L*(uPits>.5?1.:.93)); }
 vec3 fieldC(vec2 p){
  float w=max(length(fwidth(p)),.004), bd=(texture2D(uD,(p-vec2(0.,-50.))/${(R * 2).toFixed(1)}+.5).r*255.-128.)/10.;
  gX=dFdx(p); gY=dFdy(p); dM=dirtM(p); dW=fwidth(dM); float n=mix(vn(p*.22),.5,smoothstep(1.5,5.,w))*.5+mix(vn(p*1.7),.5,smoothstep(.2,.9,w))*.3; if(w<.25) n+=vn(p*9.)*.2*(1.-w*4.);
  float k=aas(-bd,w); if(k<=0.) return outC(p,w,n); vec3 c=inC(p,w,bd,n); return k>=1.?c:mix(outC(p,w,n),c,k); }
 ` + s.fragmentShader.replace('#include <map_fragment>', 'diffuseColor.rgb = fieldC(vWp.xz);');
   };
-  mat.customProgramCacheKey = () => 'ground10';
+  mat.customProgramCacheKey = () => 'ground11';
   const g = new THREE.PlaneGeometry(2600, 2600); g.rotateX(-Math.PI / 2); g.translate(0, 0, -50); const m = new THREE.Mesh(g, mat); m.receiveShadow = true; m.matrixAutoUpdate = false;
   // 投手丘、本壘板與壘包
   const G = new THREE.Group(); G.add(m); const white = new THREE.MeshLambertMaterial({ color: '#ffffff' });
-  const md = new THREE.SphereGeometry(8.6, 26, 6, 0, Math.PI * 2, 0, 0.325); md.translate(0, -8.36, 0); md.scale(1, 1, 1); const mm = new THREE.Mesh(md, new THREE.MeshLambertMaterial({ color: L.dirt })); mm.position.set(0, 0.0, RUBBER); mm.receiveShadow = true; G.add(mm);
+  const md = new THREE.SphereGeometry(8.6, 26, 6, 0, Math.PI * 2, 0, 0.325); md.translate(0, -8.36, 0); md.scale(1, 1, 1); const mM = new THREE.MeshLambertMaterial({ color: L.dirt }); mM.onBeforeCompile = (s) => { Object.assign(s.uniforms, { uWa: u.uWa, uWf: u.uWf, uWs: u.uWs }); s.vertexShader = 'varying vec3 vWp;\n' + s.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n vWp = (modelMatrix * vec4(transformed, 1.0)).xyz;'); s.fragmentShader = `varying vec3 vWp;\nfloat h21(vec2 p){p=fract(p*vec2(123.34,345.45));p+=dot(p,p+34.345);return fract(p.x*p.y);} float vn2(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x),f.y);}\n${WEAR}` + s.fragmentShader.replace('#include <map_fragment>', 'diffuseColor.rgb=soilW(diffuseColor.rgb,vWp.xz,wearC(vWp.xz).g,max(length(fwidth(vWp.xz)),.004));'); }; mM.customProgramCacheKey = () => 'mound1'; const mm = new THREE.Mesh(md, mM); mm.position.set(0, 0.0, RUBBER); mm.receiveShadow = true; G.add(mm);
   const rb = new THREE.Mesh(new THREE.BoxGeometry(0.61, 0.05, 0.15), white); rb.position.set(0, 0.255, RUBBER); G.add(rb);
   const sh = new THREE.Shape([[-0.24, -0.48], [0.24, -0.48], [0.24, -0.2], [0, 0.03], [-0.24, -0.2]].map(([a, b]) => new THREE.Vector2(a, -b))); const hp = new THREE.Mesh(new THREE.ShapeGeometry(sh).rotateX(-Math.PI / 2), white); hp.position.y = 0.022; G.add(hp);
   const bg = new THREE.BoxGeometry(0.46, 0.1, 0.46); for (const [x, z] of [[D - 0.16, -D - 0.0], [0, -2 * D + 0.1], [-D + 0.16, -D]]) { const b = new THREE.Mesh(bg, white); b.position.set(x, 0.05, z); b.rotation.y = Math.PI / 4; b.castShadow = true; G.add(b); }

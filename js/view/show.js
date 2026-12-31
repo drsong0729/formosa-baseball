@@ -29,12 +29,12 @@ function mid(v, info, cb) {
   const line = (x, u, dt) => { const a = x.cr[6], d = lerp(1.6, 14.5, u), e = 26, q = 0.70711; a.x = (d - 0.95) * q; a.z = -(d - 0.95) * q; a.r = a.hr = Math.atan2(1, -1); a.pl.phase += 0; a.pl.speed = 2; a.pl.play('walk'); a.update(dt); a.pl.play('walk'); if ((a.pf -= dt) < 0) { a.pf = 0.12; v.dust.puff(d * q, 0.05, -d * q, 1, '#FFFFFF', 0.35); } const mid2 = (d + e) / 2; x.wear.position.set(mid2 * q, 0.025, -mid2 * q); x.wear.rotation.set(-Math.PI / 2, 0, Math.PI / 4); x.wear.scale.set(e - d, 0.2, 1); };
   const shot = (d, cap, view) => ({ d, cap, on: (x) => { if (!x.cr) setup(x); }, up: (t, dt, u, x, cut) => { stage(x, dt); crew(x, dt); view(u, cut, x, dt); if (x.cr[6].pf != null && view.ln !== 1) line(x, 0, 0); } });
   const st = (a0, a1, d0, d1, h0, h1, fv) => (u, cut) => { const a = lerp(a0, a1, smooth(u)), p = at(a, lerp(d0, d1, u), lerp(h0, h1, u)), l = at(a * 0.35, 0, 1.25); cam(v, p, l, fv, 0.62, 60, cut); }, k = v.port ? 1.3 : 1;
-  const ln = (u, cut, x, dt) => { x.ln = 1; x.cr[6].g.visible = x.cr[6].sh.visible = true; line(x, u, dt); const a = x.cr[6]; cam(v, [a.x + 4.6, 1.7, a.z - 2.6], [a.x + 0.3, 0.6, a.z - 0.3], 38, 0.6, 60, cut); }; ln.ln = 1;
+  const ln = (u, cut, x, dt) => { v.wear?.groom(); x.ln = 1; x.cr[6].g.visible = x.cr[6].sh.visible = true; line(x, u, dt); const a = x.cr[6]; cam(v, [a.x + 4.6, 1.7, a.z - 2.6], [a.x + 0.3, 0.6, a.z - 0.3], 38, 0.6, 60, cut); }; ln.ln = 1;
   const L = [
     shot(4, { k: 'show', t: '中場表演', s: m ? `${T.nick}吉祥物「${MASCOT[id]}」和${T.squad}一起登上應援台` : `${T.squad}登上應援台` }, st(-5, 3.4, 11 * k, 8.6 * k, 1.5, 2.1, 42)),
-    shot(3.4, { k: 'show', t: '場務整理場地', s: '刮平內野紅土' }, (u, cut) => cam(v, [lerp(6.4, 8.4, u), lerp(2.6, 2.1, u), -22.6], [11, 0.7, -29], 42, 0.66, 60, cut)),
+    shot(3.4, { k: 'show', t: '場務整理場地', s: '刮平內野紅土' }, (u, cut) => { v.wear?.u.uWs.value.setY(1 - 0.6 * u); cam(v, [lerp(6.4, 8.4, u), lerp(2.6, 2.1, u), -22.6], [11, 0.7, -29], 42, 0.66, 60, cut); }),
     shot(3.2, null, m ? st(1.6, -1.4, 6.2 * k, 5.4 * k, 1.3, 1.6, 36) : st(3.2, -2.2, 6 * k, 5.6 * k, 1.2, 1.6, 36)),
-    shot(3, { k: 'show', t: '補土', s: '填平投手丘和打擊區的坑洞' }, (u, cut) => (u < 0.5 ? cam(v, [lerp(4.4, 3.8, u * 2), 1.9, -13.2], [0.6, 0.7, -17.6], 38, 0.6, 60, cut) : cam(v, [lerp(3.4, 2.4, u), 1.8, -4.6], [0, 0.6, 0.4], 40, 0.62, 60, u < 0.56))),
+    shot(3, { k: 'show', t: '補土', s: '填平投手丘和打擊區的坑洞' }, (u, cut) => { v.wear?.u.uWs.value.setY(0.4 * (1 - u)); u < 0.5 ? cam(v, [lerp(4.4, 3.8, u * 2), 1.9, -13.2], [0.6, 0.7, -17.6], 38, 0.6, 60, cut) : cam(v, [lerp(3.4, 2.4, u), 1.8, -4.6], [0, 0.6, 0.4], 40, 0.62, 60, u < 0.56); }),
     shot(3.4, { k: 'show', t: '重新畫線', s: '用石灰補上邊線' }, ln),
     shot(3.6, { k: 'show', t: '比賽繼續，一起加油！', s: T.slogan }, st(2.6, -1, 7 * k, 10.5 * k, 1.4, 2.6, 42)),
   ];
