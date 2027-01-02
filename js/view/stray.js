@@ -28,7 +28,7 @@ export class Strays {
       const seat = e?.hit && !e.net && !/^(field|out|top)$/.test(e.k); if (seat && !o.w && tb > e.hit.t - 0.9) { o.w = true; W.near(e.hit.x, e.hit.y, e.hit.z, e.hit.t - tb); }
       if (e?.hit && !o.h && tb >= e.hit.t) { o.h = true; if (!e.net) this.on(seat ? 'seat' : 'hard', o, e.hit); }
       if (o.kt != null && !o.kd && tb >= o.kt) { o.kd = true; this.onHit?.(o); }
-      if (!core || o.kd) { if (o.kd) { if (o.m) o.m.visible = false; } else { const m = (o.m ||= this.mesh()), [x, y, z] = sampleAt(o.p, tb); m.position.set(x, y, z); if (tb < o.end) { m.rotation.x += 13 * dt; m.rotation.z += 3 * dt; } m.scale.setScalar(v.ballK(m.position)); } }
+      if (!core || o.kd) { if (o.kd) { if (o.m) o.m.visible = false; } else { const m = (o.m ||= this.mesh()), [x, y, z] = sampleAt(o.p, tb); m.position.set(x, y, z); if (tb < o.end) { m.rotation.x += 13 * dt; m.rotation.z += 3 * dt; } m.scale.setScalar(1); } }
       if (tb > o.end + 2.6) this.drop(o); }
   }
   hide(p) { return this.L.some((o) => o.kd && o.p === p); }

@@ -108,7 +108,7 @@ python3 -m http.server 8000
 - 投手準備投球前會舉手套到帽子旁聽 PitchCom；緊張或體力低時會流汗、擦汗。
 - 捕手的手套會擺在配球位置：低球單膝跪地（對右打左膝、對左打右膝），高球站起來，左右則移動蹲的位置。
 - 程式在 `js/match/nerve.js`、`js/view/mound.js`；開場與中場表演在 `js/view/show.js`，六隊原創吉祥物在 `js/view/mascot.js`。
-- 球的大小：直徑約 7.4 公分（圓周 22.9～23.5 公分的中間值），照實際透視；畫面半徑不足 1.1 像素時才略微放大（`js/view/match3d.js` 的 `farK`）。
+- 球的大小：直徑約 7.4 公分（圓周 22.9～23.5 公分的中間值），照真實透視，遠了也不放大；小於一個螢幕像素時畫一個像素並依面積變淡（`js/view/match3d.js` 的 `ballK`）。
 - 對手情蒐：`js/match/scout.js` 記錄玩家對各球種與位置的反應，`core.js` 的 `aiPitch` 從一般配球產生的候選球中挑選。
 - 觀眾席視角的攻守交換在 `js/view/change.js`。
 - 挑戰模式：入口 `js/ui/s_play.js`；每日挑戰 `s_daily.js`、全壘打大賽 `s_derby.js`、環島 `s_tour.js`（資料在 `tour.js`）；從比賽中途開始的情境共用 `js/ui/scene.js`。環島應援曲由 `js/audio/song.js` 即時合成。
