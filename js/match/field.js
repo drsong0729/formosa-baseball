@@ -8,7 +8,7 @@ export const RUBBER = -18.44;
 export const moundY = (x, z) => { const d = x * x + (z - RUBBER) * (z - RUBBER); return d > 5.5 ? 0 : Math.max(0, Math.sqrt(73.96 - d) - 8.36); };
 export const PLATE_Z = -0.25;           // 進壘點判定平面
 export const ZONE = { hw: 0.27, y0: 0.52, y1: 1.22 };
-export const BALL_R = 0.045;
+export const BALL_R = 0.0369; // 直徑約 7.4 公分（規則圓周 22.9～23.5 公分）
 export const polar = (r, th) => [r * Math.sin(rad(th)), -r * Math.cos(rad(th))];
 export const angOf = (x, z) => (Math.atan2(x, -z) * 180) / Math.PI;
 

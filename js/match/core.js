@@ -389,7 +389,7 @@ export class MatchCore {
     if (this.derby) { const e = this.pitch, C = this.f.C; this.hbpChk = false; this.plan = null; this.lastSp[this.gs.bat] = e.v; this.ball.mode = 'held'; this.ball.hold = C; C.act = 'receive'; C.at = this.t; this.recent.push({ x: e.x, y: e.y, t: e.t, v: e.v, r: this.sw ? 'S' : 'K' }); if (this.recent.length > 6) this.recent.shift(); this.emit('derby', { k: this.sw ? 'miss' : 'take' }); this.set('post'); this.wait = 0.45; this.next = 'pitch'; return; }
     const e = this.pitch, gs = this.gs; this.hbpChk = false; this.plan = null; this.lastSp[gs.bat] = e.v;
     const C = this.f.C; this.ball.mode = 'held'; this.ball.hold = C; C.act = 'receive'; C.at = this.t; this.scouted(!this.sw ? 'take' : this.sw.res?.k === 'tip' ? 'foul' : 'miss');
-    const inz = Math.abs(e.x) <= ZONE.hw + BALL_R * 0.8 + this.rng.n(0, 0.009) && e.y >= ZONE.y0 - BALL_R * 0.8 && e.y <= ZONE.y1 + BALL_R * 0.8;
+    const inz = Math.abs(e.x) <= ZONE.hw + BALL_R + this.rng.n(0, 0.009) && e.y >= ZONE.y0 - BALL_R && e.y <= ZONE.y1 + BALL_R;
     this.recent.push({ x: e.x, y: e.y, t: e.t, v: e.v, r: this.sw ? 'S' : inz ? 'K' : 'B' }); if (this.recent.length > 12) this.recent.shift();
     const swung = !!this.sw, stl = this.runners.filter((r) => r.stealing);
     let call = 'ball', done = false;
